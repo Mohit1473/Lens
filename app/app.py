@@ -28,13 +28,14 @@ from src.resume_matcher import (
     recognize_skills,
     score_contributions,
 )
-from scripts.import_structured_resumes import load_sanitized_candidates
+from scripts.import_structured_resumes import CAREER_LEVELS, load_sanitized_candidates, prepare_candidates
 
 
+# A role that the structured demo dataset covers, so the first analysis shows strong matches.
 DEFAULT_JOB_DESCRIPTION = (
-    "We are seeking a data analyst with experience in Python, SQL, data "
-    "visualization, statistics, and stakeholder communication. The role "
-    "involves cleaning datasets, building reports, and presenting insights."
+    "We are seeking a data scientist with experience in Python, SQL, machine "
+    "learning, statistics, and data visualization. The role involves building "
+    "predictive models, analysing large datasets, and presenting insights."
 )
 STRUCTURED_DATASET_PATH = PROJECT_ROOT / "data" / "structured" / "structured_resumes.json"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -77,6 +78,8 @@ PAGE_CSS = f"""
               padding: 18px 20px; height: 100%; }}
   .jrm-card h3 {{ margin: 0; font-size: 1.15rem; color: {INK}; }}
   .jrm-card .role {{ color: {INK_SECONDARY}; font-size: .9rem; margin-bottom: 10px; }}
+  .jrm-card .career {{ display: inline-block; color: {INK_SECONDARY}; font-size: .78rem; font-weight: 600;
+    border: 1px solid #d0d7e2; border-radius: 99px; padding: 2px 10px; margin: -4px 0 10px; }}
   .jrm-card .score {{ font-size: 2.4rem; font-weight: 700; color: {INK}; line-height: 1.1; }}
   .jrm-card .score small {{ font-size: 1rem; color: {INK_MUTED}; font-weight: 500; }}
   .jrm-card .section {{ color: {INK_SECONDARY}; font-size: .78rem; font-weight: 700;
@@ -113,8 +116,34 @@ PAGE_CSS = f"""
 def load_structured_candidates() -> list[dict[str, object]]:
     """Load local structured data or retrieve a privacy-safe runtime fallback."""
     if STRUCTURED_DATASET_PATH.is_file():
-        return json.loads(STRUCTURED_DATASET_PATH.read_text(encoding="utf-8"))
-    return load_sanitized_candidates()
+        records = json.loads(STRUCTURED_DATASET_PATH.read_text(encoding="utf-8"))
+        if records and "career_level" in records[0]:
+            return records
+    else:
+        records = load_sanitized_candidates()
+    # Older files lack career fields: add them and drop unusable records on the fly.
+    return prepare_candidates(records)[0]
+
+
+def balanced_sample(records: list[dict[str, object]], limit: int) -> list[dict[str, object]]:
+    """Take candidates round-robin across roles, so a small sample still covers every role."""
+    by_role: dict[str, list[dict[str, object]]] = {}
+    for record in records:
+        by_role.setdefault(str(record.get("primary_role")), []).append(record)
+    queues = [iter(group) for group in by_role.values()]
+    picked: list[dict[str, object]] = []
+    while queues and len(picked) < limit:
+        still_open = []
+        for queue in queues:
+            record = next(queue, None)
+            if record is None:
+                continue
+            picked.append(record)
+            still_open.append(queue)
+            if len(picked) == limit:
+                break
+        queues = still_open
+    return picked
 
 
 def split_skills(value: object) -> list[str]:
@@ -373,11 +402,24 @@ def component_bar(row: pd.Series, has_required_skills: bool) -> str:
     return f'<div class="jrm-bar">{segments}</div><div class="jrm-legend">{legend}</div>'
 
 
+def career_line(row: pd.Series) -> str:
+    """Career level, estimated experience and employment type, when the source has them."""
+    parts = [str(row.get(column, "—")) for column in ("Career level", "Experience (est.)", "Employment")]
+    parts = [part for part in parts if part not in {"", "—", "nan"}]
+    if not parts:
+        return ""
+    return (
+        f'<div class="career" title="From the resume\'s job tags. Shown for review, never scored.">'
+        f'{escape(" · ".join(parts))}</div>'
+    )
+
+
 def candidate_card(row: pd.Series, has_required_skills: bool, show_evidence: bool = True) -> str:
     html = [
         '<div class="jrm-card">',
         f"<h3>{escape(str(row['Candidate']))}</h3>",
         f'<div class="role">Rank #{int(row["Rank"])} · {escape(role_of(row))}</div>',
+        career_line(row),
         f'<div class="score">{float(row["Match score"]):.1f}<small> / 100</small></div>',
         component_bar(row, has_required_skills),
         status_badge(str(row.get("Must-have status", ""))),
@@ -489,7 +531,8 @@ def render_ranking(frame: pd.DataFrame) -> None:
     table["Must-have status"] = table["Must-have status"].map(
         {"All must-haves met": "✓ All met", "Review required": "⚠ Review"}
     ).fillna(table["Must-have status"])
-    columns = [c for c in ("Rank", "Candidate", "Primary role", "Category", "Match score",
+    columns = [c for c in ("Rank", "Candidate", "Primary role", "Category", "Career level",
+                           "Experience (est.)", "Employment", "Match score",
                            "Matched skills", "Missing skills", "Must-have status") if c in table]
     st.caption(f"Showing {len(table):,} of {len(frame):,} candidates")
     st.dataframe(
@@ -554,6 +597,8 @@ def render_shortlist(frame: pd.DataFrame, must_haves: list[str]) -> None:
             {
                 "Rank": int(row["Rank"]),
                 "Candidate": row["Candidate"],
+                **{column: row[column] for column in ("Primary role", "Career level", "Experience (est.)")
+                   if column in row and str(row[column]) not in {"", "—", "nan"}},
                 "Match score": float(row["Match score"]),
                 "Must-have status": row["Must-have status"],
                 "Why recommended": (
@@ -675,6 +720,29 @@ def render_export(frame: pd.DataFrame, analysis: dict, blind_screening: bool) ->
 
 
 # --- Sidebar inputs ---------------------------------------------------------
+def dataset_filters(candidates: list[dict[str, object]]) -> list[dict[str, object]]:
+    """Role, career level and employment filters for the structured demo dataset."""
+    role_counts = pd.Series([str(c.get("primary_role")) for c in candidates]).value_counts()
+    roles = st.multiselect("Roles", options=list(role_counts.index), placeholder="All roles",
+                           format_func=lambda role: f"{role} ({role_counts[role]})")
+    present_levels = {c.get("career_level") for c in candidates}
+    levels = st.multiselect("Career level", [level for level in CAREER_LEVELS if level in present_levels],
+                            placeholder="All levels",
+                            help="From the job tags in each resume. Shown for review, never scored.")
+    kinds = sorted({kind for c in candidates for kind in c.get("employment_types") or []})
+    employment = st.multiselect("Employment type", kinds, placeholder="All types")
+    chosen = [
+        c for c in candidates
+        if (not roles or c.get("primary_role") in roles)
+        and (not levels or c.get("career_level") in levels)
+        and (not employment or set(employment) & set(c.get("employment_types") or []))
+    ]
+    st.caption(f"{len(chosen):,} of {len(candidates):,} candidates match.")
+    if not chosen:
+        st.warning("No candidates match these filters.")
+    return chosen
+
+
 def sidebar_inputs() -> dict:
     with st.sidebar:
         st.markdown("### Role")
@@ -707,10 +775,13 @@ def sidebar_inputs() -> dict:
             except OSError as error:
                 st.error(f"Unable to load the structured dataset: {error}")
             if candidates:
-                maximum = min(500, len(candidates))
+                candidates = dataset_filters(candidates)
+            if candidates:
+                maximum = len(candidates)
                 limit = (
-                    st.slider("Candidates to analyse", 1, maximum, min(100, maximum),
-                              10 if maximum > 10 else 1)
+                    st.slider("Candidates to analyse", 1, maximum, min(500, maximum),
+                              10 if maximum > 10 else 1,
+                              help="A smaller number is faster. Candidates are picked evenly across roles.")
                     if maximum > 1
                     else 1
                 )
@@ -756,7 +827,7 @@ def run_analysis(inputs: dict) -> None:
             return
         with st.spinner(f"Analysing {inputs['limit']} candidates…"):
             results = rank_structured_resumes(
-                inputs["candidates"][: inputs["limit"]], inputs["job"], inputs["must_haves"]
+                balanced_sample(inputs["candidates"], inputs["limit"]), inputs["job"], inputs["must_haves"]
             )
     st.session_state["analysis"] = {
         "results": results, "errors": errors, "job": inputs["job"],

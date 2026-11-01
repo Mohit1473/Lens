@@ -423,6 +423,10 @@ def rank_structured_resumes(
             {
                 "Candidate": str(candidate.get("candidate_id", "Anonymous candidate")),
                 "Primary role": str(candidate.get("primary_role", "General candidate")),
+                # Shown for review only; never part of the score.
+                "Career level": str(candidate.get("career_level") or "—"),
+                "Experience (est.)": str(candidate.get("experience_band") or "—"),
+                "Employment": ", ".join(candidate.get("employment_types") or []) or "—",
                 "Match score": round(min(float(match_score), 100.0), 1),
                 "Skill coverage": round(skill_score, 1),
                 "Keyword coverage": round(keyword_coverage, 1),

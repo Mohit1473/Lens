@@ -7,16 +7,20 @@ information, so the output remains demo data for human-reviewed use only.
 
 from __future__ import annotations
 
+from collections import Counter
 import json
 from pathlib import Path
 import re
-from typing import Any
+import sys
+from typing import Any, Iterable
 
 from huggingface_hub import hf_hub_download
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_PATH = PROJECT_ROOT / "data" / "structured" / "structured_resumes.json"
+if str(PROJECT_ROOT) not in sys.path:  # lets `python scripts/import_structured_resumes.py` import src/
+    sys.path.insert(0, str(PROJECT_ROOT))
 UNKNOWN_VALUES = {"", "unknown", "not provided", "not available", "n/a", "null"}
 SENSITIVE_KEY_TOKENS = {
     "address",
@@ -160,6 +164,103 @@ def unique(values: list[str], limit: int = 12) -> list[str]:
     return list(dict.fromkeys(values))[:limit]
 
 
+# --- Career level and employment type ------------------------------------------
+# The source tags each job with a level ("senior") and an employment type ("full-time").
+# They are kept as their own fields: they describe the role, not the person, so they are
+# privacy-safe, unlike the dates and employers removed above.
+CAREER_LEVELS = ("Intern", "Entry", "Junior", "Mid-level", "Senior", "Lead")
+LEVEL_TAGS = {
+    "intern": "Intern", "trainee": "Intern",
+    "entry": "Entry", "entry-level": "Entry", "entry level": "Entry", "fresher": "Entry", "graduate": "Entry",
+    "junior": "Junior", "jr": "Junior", "jr.": "Junior",
+    "mid": "Mid-level", "mid-level": "Mid-level", "mid level": "Mid-level", "intermediate": "Mid-level",
+    "senior": "Senior", "sr": "Senior", "sr.": "Senior",
+    "lead": "Lead", "principal": "Lead", "staff": "Lead", "manager": "Lead", "director": "Lead",
+    "executive": "Lead", "head": "Lead",
+}
+# Level words in a job title, used when the source has no level tag ("Jr. Java Developer").
+TITLE_LEVEL_PATTERNS = (
+    (re.compile(r"\bintern(?:ship)?\b", re.I), "Intern"),
+    (re.compile(r"\b(?:entry[- ]level|graduate|fresher|trainee)\b", re.I), "Entry"),
+    (re.compile(r"\b(?:junior|jr\.?)(?=\s|$)", re.I), "Junior"),
+    (re.compile(r"\b(?:senior|sr\.?)(?=\s|$)", re.I), "Senior"),
+    (re.compile(r"\b(?:lead|principal|head\s+of)\b", re.I), "Lead"),
+)
+EMPLOYMENT_TAGS = {
+    "full-time": "Full-time", "full time": "Full-time", "fulltime": "Full-time", "permanent": "Full-time",
+    "part-time": "Part-time", "part time": "Part-time",
+    "contract": "Contract", "contractor": "Contract", "freelance": "Contract", "temporary": "Contract",
+    "internship": "Internship",
+}
+# Rough experience band for each career level. The source has no dates, so this is an
+# estimate from the level, labelled as such in the app, and never added to the score.
+EXPERIENCE_BANDS = {
+    "Intern": "0-1 years", "Entry": "0-1 years", "Junior": "1-2 years",
+    "Mid-level": "3-5 years", "Senior": "5+ years", "Lead": "5+ years",
+}
+# Words kept in their usual capitals when tidying role names ("Devops Engineer" -> "DevOps Engineer").
+ROLE_WORDS = {
+    "ai": "AI", "ml": "ML", "nlp": "NLP", "qa": "QA", "sql": "SQL", "nosql": "NoSQL", "ios": "iOS",
+    "devops": "DevOps", "mlops": "MLOps", "node.js": "Node.js", "sap": "SAP", "rpa": "RPA", "api": "API",
+    "restful": "RESTful", "bi": "BI", "ui": "UI", "ux": "UX",
+}
+MIN_TEXT_LENGTH = 150
+
+
+def tidy_role(role: str) -> str:
+    """Normalise capitalisation so the same role is not listed twice."""
+    return " ".join(ROLE_WORDS.get(word.lower(), word) for word in role.split())
+
+
+def career_fields(experience: Iterable[str], role: str = "") -> dict[str, Any]:
+    """Career level, estimated experience band and employment types from job tags."""
+    tags = [str(value).strip().lower() for value in experience]
+    levels = [LEVEL_TAGS[tag] for tag in tags if tag in LEVEL_TAGS]
+    if not levels:
+        levels = [level for pattern, level in TITLE_LEVEL_PATTERNS if pattern.search(role)]
+    level = max(levels, key=CAREER_LEVELS.index) if levels else None
+    employment = list(dict.fromkeys(EMPLOYMENT_TAGS[tag] for tag in tags if tag in EMPLOYMENT_TAGS))
+    if level == "Intern" and "Internship" not in employment:
+        employment.append("Internship")
+    return {
+        "career_level": level,
+        "experience_band": EXPERIENCE_BANDS.get(level) if level else None,
+        "employment_types": employment,
+    }
+
+
+def prepare_candidates(records: Iterable[dict[str, Any]]) -> tuple[list[dict[str, Any]], Counter]:
+    """Add career fields, tidy roles and drop records Lens cannot use.
+
+    Removes exact duplicates, very short resumes, and resumes that mention none of the
+    skills Lens recognises (usually off-topic roles). Candidate ids are renumbered.
+    Returns the kept records and a count of what was removed and why.
+    """
+    from src.resume_matcher import recognize_skills  # imported here to keep the importer light
+
+    removed: Counter = Counter()
+    seen: set[str] = set()
+    kept: list[dict[str, Any]] = []
+    for record in records:
+        text = str(record.get("text", "")).strip()
+        key = re.sub(r"\s+", " ", text.lower())
+        if key in seen:
+            removed["duplicate"] += 1
+            continue
+        if len(text) < MIN_TEXT_LENGTH:
+            removed["too short"] += 1
+            continue
+        if not recognize_skills(text):
+            removed["no recognised skills"] += 1
+            continue
+        seen.add(key)
+        role = tidy_role(str(record.get("primary_role") or "General candidate"))
+        kept.append({**record, "primary_role": role, **career_fields(record.get("experience") or [], role)})
+    for index, record in enumerate(kept):
+        record["candidate_id"] = f"Candidate {index + 1:04d}"
+    return kept, removed
+
+
 def sanitize_candidate_record(row: dict[str, Any], index: int) -> dict[str, Any] | None:
     """Keep only approved, de-identified candidate fields from one source record."""
     experience_records = row.get("experience") or []
@@ -194,6 +295,7 @@ def sanitize_candidate_record(row: dict[str, Any], index: int) -> dict[str, Any]
         "internships": internships,
         "achievements": achievements,
         "text": text,
+        **career_fields(experience, role_titles[0] if role_titles else ""),
     }
 
 
@@ -215,11 +317,35 @@ def load_sanitized_candidates() -> list[dict[str, Any]]:
     return candidates
 
 
-def main() -> None:
-    candidates = load_sanitized_candidates()
+def summarise(candidates: list[dict[str, Any]], removed: Counter) -> str:
+    """Short report of what the dataset contains."""
+    levels = Counter(candidate.get("career_level") or "Unknown" for candidate in candidates)
+    employment = Counter(kind for candidate in candidates for kind in candidate.get("employment_types") or [])
+    roles = Counter(candidate.get("primary_role") for candidate in candidates)
+    order = [*CAREER_LEVELS, "Unknown"]
+    lines = [
+        f"Kept {len(candidates):,} candidates across {len(roles)} roles.",
+        "Removed: " + (", ".join(f"{count} {reason}" for reason, count in removed.items()) or "none"),
+        "Career level: " + ", ".join(f"{level} {levels[level]}" for level in order if levels[level]),
+        "Employment: " + ", ".join(f"{kind} {count}" for kind, count in employment.most_common()),
+    ]
+    return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Download and sanitise the dataset, or upgrade an existing file with --from-existing."""
+    args = sys.argv[1:] if argv is None else argv
+    if "--from-existing" in args:
+        if not OUTPUT_PATH.is_file():
+            raise SystemExit(f"No dataset at {OUTPUT_PATH}. Run without --from-existing to download it.")
+        source = json.loads(OUTPUT_PATH.read_text(encoding="utf-8"))
+    else:
+        source = load_sanitized_candidates()
+    candidates, removed = prepare_candidates(source)
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT_PATH.write_text(json.dumps(candidates, indent=2), encoding="utf-8")
-    print(f"Saved {len(candidates):,} privacy-sanitized candidates to {OUTPUT_PATH}")
+    print(f"Saved to {OUTPUT_PATH}")
+    print(summarise(candidates, removed))
 
 
 if __name__ == "__main__":

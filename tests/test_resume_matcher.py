@@ -2,7 +2,10 @@ import unittest
 from pathlib import Path
 from io import BytesIO
 from scripts.import_structured_resumes import (
+    career_fields,
     certification_names,
+    prepare_candidates,
+    tidy_role,
     is_sensitive_field,
     redact_sensitive_text,
     sanitize_candidate_record,
@@ -246,6 +249,54 @@ class ResumeMatcherTests(unittest.TestCase):
         self.assertEqual(results[0]["Must-have status"], "Review required")
         self.assertEqual(results[0]["Missing must-haves"], "Statistics")
         self.assertGreaterEqual(results[0]["Match score"], 85)
+
+    def test_career_fields_come_from_job_tags(self) -> None:
+        fields = career_fields(["Python Developer", "junior", "full-time", "Built APIs", "senior", "contract"])
+        self.assertEqual(fields["career_level"], "Senior")  # the highest level held
+        self.assertEqual(fields["experience_band"], "5+ years")
+        self.assertEqual(fields["employment_types"], ["Full-time", "Contract"])
+
+    def test_career_level_falls_back_to_job_title(self) -> None:
+        self.assertEqual(career_fields([], "Jr. Java Developer")["career_level"], "Junior")
+        intern = career_fields(["Built models"], "Machine Learning Engineer Intern")
+        self.assertEqual(intern["career_level"], "Intern")
+        self.assertIn("Internship", intern["employment_types"])
+        self.assertIsNone(career_fields(["Built APIs"], "Java Developer")["career_level"])
+
+    def test_tag_words_inside_sentences_are_not_levels(self) -> None:
+        fields = career_fields(["Mentored junior developers", "Reported to senior managers"])
+        self.assertIsNone(fields["career_level"])
+
+    def test_tidy_role_fixes_capitals(self) -> None:
+        self.assertEqual(tidy_role("Devops Engineer"), "DevOps Engineer")
+        self.assertEqual(tidy_role("Ios Developer"), "iOS Developer")
+        self.assertEqual(tidy_role("Node.Js Developer"), "Node.js Developer")
+
+    def test_prepare_candidates_removes_unusable_records(self) -> None:
+        text = "Python developer building REST APIs with Django and Docker. " * 4
+        records = [
+            {"candidate_id": "x", "primary_role": "Devops Engineer", "text": text, "experience": ["mid"]},
+            {"candidate_id": "y", "primary_role": "Devops Engineer", "text": text, "experience": ["mid"]},
+            {"candidate_id": "z", "primary_role": "Advocate", "text": "Court filings and client advice. " * 6},
+            {"candidate_id": "w", "primary_role": "Tester", "text": "Python"},
+        ]
+        kept, removed = prepare_candidates(records)
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(kept[0]["candidate_id"], "Candidate 0001")
+        self.assertEqual(kept[0]["primary_role"], "DevOps Engineer")
+        self.assertEqual(kept[0]["career_level"], "Mid-level")
+        self.assertEqual(removed, {"duplicate": 1, "no recognised skills": 1, "too short": 1})
+
+    def test_structured_results_show_career_fields_without_scoring_them(self) -> None:
+        base = {"primary_role": "Data Scientist", "text": "Python SQL machine learning statistics"}
+        senior = rank_structured_resumes(
+            [{**base, "candidate_id": "A", "career_level": "Senior", "experience_band": "5+ years",
+              "employment_types": ["Full-time"]}], "Data scientist with Python and SQL")[0]
+        unknown = rank_structured_resumes([{**base, "candidate_id": "B"}], "Data scientist with Python and SQL")[0]
+        self.assertEqual(senior["Career level"], "Senior")
+        self.assertEqual(senior["Employment"], "Full-time")
+        self.assertEqual(unknown["Career level"], "—")
+        self.assertEqual(senior["Match score"], unknown["Match score"])
 
     def test_structured_skill_list_cannot_override_negated_text(self) -> None:
         results = rank_structured_resumes(

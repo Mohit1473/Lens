@@ -7,6 +7,18 @@ under **Unreleased** before sharing or deploying the application.
 
 ### Added
 
+- Structured dataset: career level (Intern to Lead), estimated experience band and
+  employment types kept from the source job tags; role names tidied ("Devops" -> "DevOps").
+  Duplicates, very short resumes and resumes with no recognised skills are removed.
+  `--from-existing` upgrades an existing file without downloading.
+- Dashboard: Roles, Career level and Employment type filters; candidates are sampled evenly
+  across roles; career level and experience shown on cards, shortlist and ranking (never scored).
+
+### Changed
+
+- Dashboard: default job description is now a data scientist role covered by the demo
+  dataset, and analysis is no longer limited to the first 500 resumes in the file.
+
 - Web app: **Write my own role** now fills the rest of the brief from the job description:
   job title ("seeking a data analyst" -> Data Analyst), seniority (level words or years),
   minimum experience, employment type, and location with work mode. Fields are
