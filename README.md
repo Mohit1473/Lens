@@ -8,7 +8,7 @@ Lens ranks a stack of resumes against a job description and traces every score b
 to the skills it found, so a recruiter can see the evidence behind each shortlist
 and the final call stays with a person.
 
-**Live demo:** coming soon
+**Live demo:** [lens-xr1e.vercel.app](https://lens-xr1e.vercel.app) (the web app; runs entirely in your browser)
 
 ![Lens web app: ranked shortlist with evidence for each candidate](docs/screenshots/web-shortlist.png)
 
