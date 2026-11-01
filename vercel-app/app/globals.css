@@ -260,3 +260,5 @@ textarea::placeholder, aside input::placeholder { color: #6f7f9e; }
 .brief-needed li.ok { color: var(--accent); }
 .auto { font-style: normal; font-size: .62rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; margin-left: 6px; padding: 1px 6px; border-radius: 99px; color: #10203d; background: var(--accent); vertical-align: 1px; cursor: help; }
 textarea.lead-input { min-height: 190px; border-color: var(--accent); }
+
+.exp-toggle { margin: 2px 0 12px !important; font-size: .86rem; }

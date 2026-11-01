@@ -268,8 +268,9 @@ export default function Home() {
 
   function updateSeniority(value: Seniority) {
     setSeniority(value);
-    // Only fall back to the seniority default when the job text does not state a number of years.
-    if (requiredYearsFromJob(job) === null) setMinYears(SENIORITY_MIN_YEARS[value]);
+    // Choosing a seniority sets its usual minimum (Senior = 5+ years), even if the job text
+    // says otherwise; the hint below the field points out any difference.
+    setMinYears(SENIORITY_MIN_YEARS[value]);
   }
 
   function applyTemplate(id: string) {
@@ -682,9 +683,11 @@ export default function Home() {
               {jobYears !== null && minYears === jobYears
                 ? `Detected “${jobYears}+ years” in the job description.`
                 : minYears !== null && minYears === SENIORITY_MIN_YEARS[seniority]
-                  ? `Default for ${seniority.toLowerCase()} roles. Change it if the role needs more or less.`
+                  ? `Usual minimum for ${seniority.toLowerCase()} roles.`
                   : minYears === null ? "No minimum: experience is shown on each card but not checked." : "Set by you."}
+              {jobYears !== null && minYears !== jobYears && <> The job description says {jobYears}+ years.</>}
             </p>
+            <label className="toggle exp-toggle"><input type="checkbox" disabled={locked || minYears === null} checked={experienceFilter && minYears !== null} onChange={(event) => setExperienceFilter(event.target.checked)} /> Only show candidates who meet {minYears === null ? "the minimum" : `${minYears}+ years`}</label>
             <div className="row">
               <label>Employment type{autoTag("employmentType", inferred.employmentType !== null)}
                 <select value={employmentType} disabled={locked} onChange={(event) => { setEmploymentType(event.target.value as EmploymentType); markEdited("employmentType"); }}>
@@ -748,8 +751,7 @@ export default function Home() {
               </select>
             </label>
             <label className="toggle"><input type="checkbox" disabled={locked} checked={strictMustHaveFilter} onChange={(event) => setStrictMustHaveFilter(event.target.checked)} /> Only candidates meeting all must-haves</label>
-            <label className="toggle"><input type="checkbox" disabled={locked || minYears === null} checked={experienceFilter && minYears !== null} onChange={(event) => setExperienceFilter(event.target.checked)} /> Only candidates meeting the experience requirement</label>
-            <p className="helper">{minYears === null ? "Set a minimum experience in step 1 to use this filter." : "Experience is estimated from the resume and never added to the score. Candidates whose experience is unclear stay visible, flagged for review."}</p>
+            <p className="helper">Experience is estimated from the resume and never added to the score. To show only candidates with enough experience, use the switch under Min. years in step 1; candidates whose experience is unclear stay visible, flagged for review.</p>
             <label className="toggle"><input type="checkbox" disabled={locked} checked={blind} onChange={(event) => setBlind(event.target.checked)} /> Blind screening (hide names)</label>
             <button type="button" className="secondary" disabled={locked} onClick={resetForm}>Reset to defaults</button>
           </section>
@@ -784,12 +786,12 @@ export default function Home() {
                 <div>
                   <p className="eyebrow">RECOMMENDED SHORTLIST</p>
                   <h2>{title.trim() ? `${seniority} ${title.trim()}` : "Top candidates to review"}</h2>
-                  <p>{[location.trim(), employmentType].filter(Boolean).map((part) => `${part} · `).join("")}{strict ? "Showing candidates who meet every selected must-have." : "Showing the highest evidence-based matches for recruiter review."}</p>
+                  <p>{[location.trim(), employmentType, minYears !== null ? `${minYears}+ years${experienceFilterOn ? " required" : " preferred"}` : ""].filter(Boolean).map((part) => `${part} · `).join("")}{strict ? "Showing candidates who meet every selected must-have." : "Showing the highest evidence-based matches for recruiter review."}</p>
                 </div>
                 <button type="button" onClick={() => exportCsv(ranked, label, experience, highlightsOf)}>Download CSV</button>
               </div>
               {ranked.length === 0
-                ? <div className="empty">No candidate passes the current filters. Untick “Only candidates meeting all must-haves” or “Only candidates meeting the experience requirement” in step 4 to review the full candidate pool.</div>
+                ? <div className="empty">No candidate passes the current filters. To review the full pool, untick “Only show candidates who meet …” under Min. years in step 1, or “Only candidates meeting all must-haves” in step 4.</div>
                 : <div className="cards top">{shortlist.map((candidate) => candidateCard(candidate))}</div>}
               {alternatives.length > 0 && (
                 <section className="alternatives">
