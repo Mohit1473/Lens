@@ -38,16 +38,6 @@ your text exactly as written.
 
 ![Auto-run filling in the form step by step](docs/screenshots/web-auto-run.png)
 
-## Two ways to use it
-
-| | Web app (`vercel-app/`) | Python dashboard (`app/`) |
-|---|---|---|
-| Built with | Next.js + TypeScript | Streamlit + scikit-learn |
-| Resumes | PDF or `.txt`, read in the browser | PDF files |
-| Highlights | Evidence panel, score rings, Manual and Automated modes, role templates, runs fully in the browser | Charts, candidate comparison, PDF decision report, structured demo dataset |
-
-![Streamlit dashboard with score breakdown, distribution and skill matrix](docs/screenshots/streamlit-dashboard.png)
-
 ## Features
 
 - **Explainable scores**: every candidate shows matched and missing skills and how
@@ -60,82 +50,6 @@ your text exactly as written.
 - **Dashboard results** (Streamlit): KPI cards, score-breakdown chart, score
   distribution, required-skills matrix, skill gaps and side-by-side comparison.
 - **Privacy-sanitised demo dataset** for trying the app without real uploads.
-
-## FAQ
-
-**Does Lens make hiring decisions?**
-No. It ranks and explains; a person decides. Candidates missing a must-have are
-flagged for review rather than rejected.
-
-**Where does resume data go?**
-The web app runs entirely in your browser, so uploaded text is never sent to a
-server. The Streamlit app processes uploads in a temporary folder that is deleted
-straight after analysis.
-
-**Does Lens check years of experience?**
-Yes, as evidence rather than as a score. It estimates each candidate's experience from
-job dates ("Jan 2021 – Present") and statements ("3 years of experience"), ignores
-education dates, and compares that with the role's minimum. Candidates below it are
-flagged for review, and candidates with unclear experience stay visible, because years
-of experience can hint at age and a short career gap should not hide a strong candidate.
-
-**Do awards or "big-name" internships raise the score?**
-No. Highlights are shown so the recruiter gets the fuller picture, but they are never
-added to the score, and employers are shown exactly as written rather than ranked by
-reputation, which would favour candidates with more privileged access.
-
-**Does it use AI or an LLM?**
-No. Scoring is transparent: rule-based skill detection plus keyword and TF-IDF
-similarity, with fixed weights you can read below. That is what makes every score
-explainable.
-
-**How is this different from resume-tailoring tools?**
-Those help one candidate tailor one resume to many jobs. Lens works the other way
-round: it helps a recruiter screen many candidates for one role.
-
-## Run the web app
-
-```bash
-cd vercel-app
-npm install
-npm run dev
-```
-
-Then open http://localhost:3000. See `vercel-app/README.md` for deployment to Vercel.
-
-## Run the Python dashboard
-
-### Setup
-
-#### Windows
-
-```bat
-py -3.13 -m venv .venv
-.venv\Scripts\activate
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-```
-
-#### macOS and Linux
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-```
-
-### Start the dashboard
-
-```bat
-.venv\Scripts\streamlit run app\app.py
-```
-
-On macOS or Linux, run:
-
-```bash
-.venv/bin/streamlit run app/app.py
-```
 
 ## Optional structured portfolio dataset
 
@@ -209,20 +123,6 @@ ranking as a decision.
   is not detected.
 - Blind screening hides candidate and file identifiers in results, but resume
   text can still contain protected attributes or other bias-relevant signals.
-
-## Project layout
-
-- `vercel-app/` — Next.js web app with Manual and Automated modes.
-- `app/` — Streamlit dashboard (sidebar inputs, KPI cards, tabbed results, charts).
-- `.streamlit/config.toml` — app theme and the 10 MB upload limit.
-- `src/` — reusable extraction, skill detection, scoring and report code.
-- `scripts/` — structured-dataset import and privacy sanitisation.
-- `tests/` — unit tests (`python -m unittest`).
-- `data/structured/` — privacy-sanitized structured portfolio dataset used by the app.
-- `data/` — sample PDF and optional legacy PDF archive retained locally for extraction tests.
-- `notebooks/` — exploratory analysis.
-- `docs/screenshots/` — images used in this README.
-- `CHANGELOG.md` — completed features, fixes, and dependency changes.
 
 ## Contributing
 
