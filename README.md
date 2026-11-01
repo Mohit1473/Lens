@@ -32,11 +32,14 @@ and the final call stays with a person.
 
 ![Evidence panel: each required skill with the sentence that proves it](docs/screenshots/web-evidence.png)
 
-Prefer one click? In the web app, **Auto-run all steps** fills the form and builds
-the shortlist for you, showing each step as it goes. With your own role brief it keeps
-your text exactly as written.
+Writing your own role? Choose **Write my own role** and paste the job description: Lens
+fills the job title, seniority, minimum years, employment type and location for you
+(marked **AUTO**), and the shortlist updates as you type.
 
-![Auto-run filling in the form step by step](docs/screenshots/web-auto-run.png)
+![Write my own role: the brief filled in automatically from the job description](docs/screenshots/web-own-role.png)
+
+Prefer one click? **Auto-run all steps** fills the form and builds the shortlist for you,
+showing each step as it goes.
 
 ## Features
 
