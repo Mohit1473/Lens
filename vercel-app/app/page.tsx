@@ -793,6 +793,14 @@ export default function Home() {
               {ranked.length === 0
                 ? <div className="empty">No candidate passes the current filters. To review the full pool, untick “Only show candidates who meet …” under Min. years in step 1, or “Only candidates meeting all must-haves” in step 4.</div>
                 : <div className="cards top">{shortlist.map((candidate) => candidateCard(candidate))}</div>}
+              {ranked.length > 0 && shortlist.length < shortlistSize && (
+                <p className="helper short-note" role="status">
+                  Showing {shortlist.length} of the top {shortlistSize}:{" "}
+                  {ranked.length < candidates.length
+                    ? `only ${ranked.length} of ${candidates.length} candidates pass the current filters.`
+                    : `only ${candidates.length} candidate${candidates.length === 1 ? " is" : "s are"} loaded. Upload more resumes in step 3 to fill the shortlist.`}
+                </p>
+              )}
               {alternatives.length > 0 && (
                 <section className="alternatives">
                   <p className="eyebrow">ADDITIONAL CANDIDATES FOR REVIEW</p>
