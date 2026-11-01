@@ -1,0 +1,4 @@
+# Every change to this repository needs a review from the owner before it can be merged.
+# With "Require review from Code Owners" turned on in the main-branch ruleset, nobody
+# else can get code into main without @Mohit1473 approving it.
+* @Mohit1473

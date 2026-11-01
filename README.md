@@ -1,5 +1,7 @@
 # Lens
 
+[![CI](https://github.com/Mohit1473/lens/actions/workflows/ci.yml/badge.svg)](https://github.com/Mohit1473/lens/actions/workflows/ci.yml)
+
 **See who fits — and exactly why.**
 
 Lens ranks a stack of resumes against a job description and traces every score back
@@ -221,3 +223,9 @@ ranking as a decision.
 - `notebooks/` — exploratory analysis.
 - `docs/screenshots/` — images used in this README.
 - `CHANGELOG.md` — completed features, fixes, and dependency changes.
+
+## Contributing
+
+Suggestions are welcome as issues or pull requests from a fork. Every change must pass the
+automated tests and be approved by the maintainer before it is merged. Please report
+security issues privately (see [SECURITY.md](SECURITY.md)).
