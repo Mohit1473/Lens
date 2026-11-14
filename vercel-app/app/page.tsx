@@ -188,7 +188,9 @@ export default function Home() {
         if (Array.isArray(saved.selectedSkills)) setSelectedSkills(saved.selectedSkills.filter((s: unknown) => typeof s === "string"));
         if (Array.isArray(saved.additionalSkills)) setAdditionalSkills(saved.additionalSkills.filter((s: unknown) => typeof s === "string"));
         if (typeof saved.strict === "boolean") setStrictMustHaveFilter(saved.strict);
-        if (typeof saved.blind === "boolean") setBlind(saved.blind);
+        // Saved under a new key: the old "blind" value dates from when blind screening
+        // was on by default, and restoring it would keep hiding the demo names.
+        if (typeof saved.blindScreening === "boolean") setBlind(saved.blindScreening);
         if (SHORTLIST_SIZES.includes(saved.shortlistSize)) setShortlistSize(saved.shortlistSize);
         if (EXPERIENCE_OPTIONS.includes(saved.minYears)) setMinYears(saved.minYears);
         if (typeof saved.experienceFilter === "boolean") setExperienceFilter(saved.experienceFilter);
@@ -205,7 +207,7 @@ export default function Home() {
   useEffect(() => {
     if (running) return;
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ templateId, title, seniority, location, job, selectedSkills, additionalSkills, strict: strictMustHaveFilter, blind, shortlistSize, mode, minYears, experienceFilter, employmentType, touched }));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ templateId, title, seniority, location, job, selectedSkills, additionalSkills, strict: strictMustHaveFilter, blindScreening: blind, shortlistSize, mode, minYears, experienceFilter, employmentType, touched }));
     } catch {
       /* storage unavailable: nothing to save */
     }
