@@ -5,7 +5,9 @@ the dashboard read like a real review. None of it belongs to a real person:
 
 - names are built from a fixed list and are unique for every candidate number;
 - emails use example.com, a domain reserved for examples that cannot receive mail;
-- phone numbers use the 555 prefix, which is not assigned for general use.
+- phone numbers are Australian landline numbers in the 5550 xxxx ranges that the
+  ACMA (Australian Communications and Media Authority) reserves for fiction,
+  so they look real but are never connected to anyone.
 
 Profiles are derived from the candidate number, so the same candidate always gets
 the same name. They are display-only and never part of the score.
@@ -36,7 +38,9 @@ LAST_NAMES = (
 )
 MIDDLE_INITIALS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 _SEED = 2026
-_PHONE_START = 5000  # 555-5000 to 555-9999; avoids 555-01xx and 555-1212.
+# ACMA fiction ranges: (02|03|07|08) 5550 0000-9999. The four digits come from the
+# candidate number, so every candidate has a different number.
+_AREA_CODES = ("2", "3", "7", "8")  # NSW/ACT, VIC/TAS, QLD, SA/WA/NT
 
 # Every first / middle / last combination in a fixed shuffled order, so each
 # candidate number maps to a different name (20,280 possible names).
@@ -47,7 +51,7 @@ _NAMES = [
     for last in LAST_NAMES
 ]
 random.Random(_SEED).shuffle(_NAMES)
-MAX_PROFILES = min(len(_NAMES), 10_000 - _PHONE_START)
+MAX_PROFILES = min(len(_NAMES), 10_000)
 
 
 def candidate_number(candidate_id: object) -> int | None:
@@ -64,7 +68,7 @@ def fictional_profile(number: int) -> dict[str, str]:
     return {
         "name": f"{first} {middle}. {last}",
         "email": f"{first}.{middle}.{last}.{number}@example.com".lower(),
-        "phone": f"+1 555-{_PHONE_START + number - 1:04d}",
+        "phone": f"+61 {_AREA_CODES[number % len(_AREA_CODES)]} 5550 {number - 1:04d}",
     }
 
 

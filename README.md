@@ -49,7 +49,7 @@ showing each step as it goes.
   missing must-haves are flagged for review, never auto-rejected.
 - **Candidate names, contacts and CVs**: demo candidates have a name, email and
   phone, and a **View CV** button opens their CV with a download option.
-  All of these are fictional\* (emails use `example.com`, phones use the `555` prefix).
+  All of these are fictional\* (emails use `example.com`, phones are Australian `5550` numbers that ACMA reserves for fiction).
 - **Blind screening** (off by default, one switch to turn on): names, contact details
   and file names are hidden in results, CVs and exports.
 - **Negation-aware skill detection**: "no Python experience" does not count as Python.

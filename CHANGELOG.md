@@ -7,7 +7,7 @@ under **Unreleased** before sharing or deploying the application.
 
 ### Added
 
-- Fictional candidate names, emails (`example.com`) and phone numbers (`555`) for the demo
+- Fictional candidate names, emails (`example.com`) and Australian phone numbers from the ACMA fiction range (`+61 2 5550 xxxx`) for the demo
   candidates in both apps, each marked with an asterisk and a note that no real personal
   information is shown. Every candidate gets a different name. Display-only, never scored.
 - **View CV** button: the dashboard opens a formatted CV in a pop-up and the web app opens it

@@ -34,9 +34,8 @@ class DemoProfileTests(unittest.TestCase):
         for number in (1, 212, 1500, MAX_PROFILES):
             profile = fictional_profile(number)
             self.assertTrue(profile["email"].endswith("@example.com"))
-            self.assertTrue(profile["phone"].startswith("+1 555-"))
-            self.assertNotIn(profile["phone"], {"+1 555-1212"})
-            self.assertFalse(profile["phone"].startswith("+1 555-01"))
+            # Australian numbers inside the ACMA ranges reserved for fiction.
+            self.assertRegex(profile["phone"], r"^\+61 [2378] 5550 \d{4}$")
 
     def test_profile_is_stable_for_the_same_candidate(self):
         first = add_demo_profiles([record(12)])[0]

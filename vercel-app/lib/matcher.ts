@@ -182,14 +182,14 @@ export function rankCandidates(candidates: Candidate[], job: string, mustHaves: 
   }).sort((a, b) => Number(b.meetsMustHaves) - Number(a.meetsMustHaves) || b.score - a.score);
 }
 
-// Fictional demo resumes (no real people). Names use example.com emails and 555 numbers. Written as short, realistic resumes so the
+// Fictional demo resumes (no real people). Emails use example.com; phones are in the ACMA fiction range (5550 xxxx). Written as short, realistic resumes so the
 // evidence panel has sentences to show, including one negated skill.
 export const demoCandidates: Candidate[] = [
   {
     id: "Candidate 0001",
     name: "Priya S. Mehta",
     email: "priya.s.mehta@example.com",
-    phone: "+1 555-5001",
+    phone: "+61 2 5550 0001",
     role: "Data Analyst",
     text: "Data analyst with three years of experience in retail reporting.\nData Analyst, Example Retail Co (fictional), Mar 2023 – Present\nBuilt automated Python and pandas pipelines that cut weekly reporting time by 60%.\nWrote PostgreSQL queries for sales and stock analysis.\nDesigned Tableau dashboards used by regional managers.\nRan A/B tests on promotional emails and reported results with statistical significance.\nPresented insights to stakeholders every month.\nEmployee of the Quarter award for the automated reporting project (Q3 2024).\nData Analyst Intern, Example Bank (fictional), summer 2022.",
   },
@@ -197,7 +197,7 @@ export const demoCandidates: Candidate[] = [
     id: "Candidate 0002",
     name: "Daniel K. Novak",
     email: "daniel.k.novak@example.com",
-    phone: "+1 555-5002",
+    phone: "+61 3 5550 0002",
     role: "Business Intelligence Analyst",
     text: "Business intelligence analyst in financial services.\nBI Analyst, Example Bank (fictional), 2018 – 2024\nMaintained advanced Excel models and Power BI dashboards for the finance team.\nWrote SQL views to feed monthly KPI reports.\nCoordinated report releases using project management practices.\nNot familiar with Python yet, but comfortable learning new tools.\nMicrosoft Certified: Power BI Data Analyst Associate.",
   },
@@ -205,7 +205,7 @@ export const demoCandidates: Candidate[] = [
     id: "Candidate 0003",
     name: "Aisha R. Okafor",
     email: "aisha.r.okafor@example.com",
-    phone: "+1 555-5003",
+    phone: "+61 7 5550 0003",
     role: "Python Developer",
     text: "Python developer building REST APIs with Django.\nSoftware Developer, Example Start-up (fictional), Feb 2025 – Present\nContainerised services with Docker and deployed them to AWS.\nUsed Git pull requests and code review on every change.\nBuilt a small machine learning pipeline to tag support tickets.\nHackerRank 5-star Python badge.\nFinalist, Example City hackathon 2024, with a ticket-routing prototype.",
   },
@@ -213,7 +213,7 @@ export const demoCandidates: Candidate[] = [
     id: "Candidate 0004",
     name: "Liam J. Tanaka",
     email: "liam.j.tanaka@example.com",
-    phone: "+1 555-5004",
+    phone: "+61 8 5550 0004",
     role: "Graduate Analyst",
     text: "Recent statistics graduate.\nBachelor of Science (Statistics), Example University (fictional), 2022 – 2025\nCompleted SQL projects analysing public transport data.\nPrepared Excel reports for a university society and presented findings.\nNo Python experience yet; currently taking an online course.\nDean's List, 2024.\nData Analytics Intern, Example Council (fictional), summer 2024.",
   },
@@ -221,7 +221,7 @@ export const demoCandidates: Candidate[] = [
     id: "Candidate 0005",
     name: "Sofia M. Reyes",
     email: "sofia.m.reyes@example.com",
-    phone: "+1 555-5005",
+    phone: "+61 2 5550 0005",
     role: "Data Engineer",
     text: "Data engineer skilled in Python and SQL.\nData Engineer, Example Logistics (fictional), Jan 2016 – Jun 2019\nSenior Data Engineer, Example Health (fictional), Jul 2019 – Present\nBuilt batch pipelines on AWS with Docker and NumPy for data quality checks.\nDocumented data models and monitored pipeline health.\nRecognised by leadership for cutting pipeline costs by 30%.\nAWS Certified Data Engineer – Associate.",
   },
