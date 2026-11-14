@@ -47,8 +47,11 @@ showing each step as it goes.
   many points each score component added.
 - **Must-have checks**: required skills are detected from the job description;
   missing must-haves are flagged for review, never auto-rejected.
-- **Blind screening** (on by default): names and file names are hidden in results
-  and exports.
+- **Candidate names, contacts and CVs**: demo candidates have a name, email and
+  phone, and a **View CV** button opens their CV with a download option.
+  All of these are fictional\* (emails use `example.com`, phones use the `555` prefix).
+- **Blind screening** (off by default, one switch to turn on): names, contact details
+  and file names are hidden in results, CVs and exports.
 - **Negation-aware skill detection**: "no Python experience" does not count as Python.
 - **Dashboard results** (Streamlit): KPI cards, score-breakdown chart, score
   distribution, required-skills matrix, skill gaps and side-by-side comparison.
@@ -141,6 +144,9 @@ ranking as a decision.
   is not detected.
 - Blind screening hides candidate and file identifiers in results, but resume
   text can still contain protected attributes or other bias-relevant signals.
+
+\* All names, emails, phone numbers and CVs in the demo data are fictional. No real
+personal information is shown.
 
 ## Contributing
 

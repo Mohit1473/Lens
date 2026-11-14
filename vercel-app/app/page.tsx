@@ -1,7 +1,7 @@
 "use client";
 
 import { ChangeEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { Candidate, Evidence, RankedCandidate, demoCandidates, findEvidence, rankCandidates, recogniseSkills } from "../lib/matcher";
+import { DEMO_NOTE, Candidate, Evidence, RankedCandidate, demoCandidates, findEvidence, rankCandidates, recogniseSkills } from "../lib/matcher";
 import { extractPdfText } from "../lib/pdf";
 import { BLANK_ROLE, DEFAULT_TEMPLATE, EDITED_ROLE, EMPLOYMENT_TYPES, EXPERIENCE_OPTIONS, EmploymentType, ROLE_TEMPLATES, SENIORITIES, SENIORITY_MIN_YEARS, SavedRole, Seniority, findTemplate, isSavedRoleId } from "../lib/templates";
 import { ExperienceEstimate, ExperienceStatus, estimateExperience, experienceStatus, formatYears, requiredYearsFromJob } from "../lib/experience";
@@ -49,6 +49,17 @@ function exportCsv(rows: RankedCandidate[], label: (candidate: RankedCandidate) 
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
   link.download = "resume-match-results.csv";
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+function downloadCv(candidate: RankedCandidate, name: string, withContact: boolean) {
+  const contact = withContact ? [candidate.email && `${candidate.email}*`, candidate.phone && `${candidate.phone}*`].filter(Boolean).join(" · ") : "";
+  const parts = [name, contact, candidate.role ?? "", "", candidate.text];
+  if (candidate.name || candidate.email) parts.push("", DEMO_NOTE);
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([parts.filter((part, index) => part || index >= 3).join("\n")], { type: "text/plain" }));
+  link.download = `${candidate.id.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_cv.txt`;
   link.click();
   URL.revokeObjectURL(link.href);
 }
@@ -129,7 +140,7 @@ export default function Home() {
   const [candidates, setCandidates] = useState<Candidate[]>(demoCandidates);
   const [usingDemoCandidates, setUsingDemoCandidates] = useState(true);
   const [strictMustHaveFilter, setStrictMustHaveFilter] = useState(true);
-  const [blind, setBlind] = useState(true);
+  const [blind, setBlind] = useState(false);
   const [shortlistSize, setShortlistSize] = useState(5);
   const [minYears, setMinYears] = useState<number | null>(requiredYearsFromJob(DEFAULT_TEMPLATE.description) ?? SENIORITY_MIN_YEARS[DEFAULT_TEMPLATE.seniority]);
   const [experienceFilter, setExperienceFilter] = useState(false);
@@ -149,6 +160,7 @@ export default function Home() {
   const [runMessage, setRunMessage] = useState("");
   const [revealed, setRevealed] = useState(true); // results hidden while an automated run builds up
   const [evidenceId, setEvidenceId] = useState<string | null>(null); // candidate shown in the evidence panel
+  const [cvId, setCvId] = useState<string | null>(null); // candidate whose CV is open
   const [uploading, setUploading] = useState(false);
   const [uploadNote, setUploadNote] = useState("");
   const runId = useRef(0);
@@ -238,7 +250,8 @@ export default function Home() {
   const meetsExperience = allRanked.filter((candidate) => experience(candidate).status === "meets").length;
   // One label per candidate everywhere (cards, table, CSV), based on overall rank.
   const label = (candidate: RankedCandidate) =>
-    blind ? `Candidate ${String(rankOf.get(candidate.id) ?? 0).padStart(4, "0")}` : candidate.id;
+    blind ? `Candidate ${String(rankOf.get(candidate.id) ?? 0).padStart(4, "0")}` : candidate.name ? `${candidate.name}*` : candidate.id;
+  const showContact = (candidate: RankedCandidate) => !blind && Boolean(candidate.email || candidate.phone);
 
   // --- Step tracker -----------------------------------------------------------
   const jobReady = title.trim().length > 0 && job.trim().length >= MIN_JOB_CHARS;
@@ -559,6 +572,12 @@ export default function Home() {
             <div className="rank">#{rankOf.get(candidate.id)}</div>
             <h3>{label(candidate)}</h3>
             <p>{candidate.role ?? "Candidate"}</p>
+            {showContact(candidate) && (
+              <p className="contact" title="Fictional demo details. No real personal information.">
+                {candidate.email && <span>✉ <a href={`mailto:${candidate.email}`}>{candidate.email}</a>*</span>}
+                {candidate.phone && <span>☎ {candidate.phone}*</span>}
+              </p>
+            )}
           </div>
           <ScoreRing score={candidate.score} />
         </div>
@@ -568,13 +587,18 @@ export default function Home() {
         {highlightChips(candidate)}
         <div className="skills"><b>Matched</b>{candidate.matchedSkills.length ? candidate.matchedSkills.map((skill) => <span key={skill}>{skill}</span>) : <em>None shown</em>}</div>
         <div className="skills missing"><b>Missing</b>{candidate.missingMustHaves.length ? candidate.missingMustHaves.map((skill) => <span key={skill}>{skill}</span>) : <em>None</em>}</div>
-        <button type="button" className="evidence-btn" onClick={() => setEvidenceId(candidate.id)}>View evidence →</button>
+        <div className="card-actions">
+          <button type="button" className="cv-btn" onClick={() => setCvId(candidate.id)}>View CV</button>
+          <button type="button" className="evidence-btn" onClick={() => setEvidenceId(candidate.id)}>Evidence →</button>
+        </div>
       </article>
     );
   }
 
   const requiredSkills = [...new Set([...detected, ...mustHaves])];
   const evidenceCandidate = evidenceId ? allRanked.find((candidate) => candidate.id === evidenceId) : undefined;
+  const cvCandidate = cvId ? allRanked.find((candidate) => candidate.id === cvId) : undefined;
+  const anyDemoContact = !blind && allRanked.some((candidate) => candidate.email || candidate.phone);
   const evidence = evidenceCandidate ? findEvidence(evidenceCandidate.text, requiredSkills) : [];
 
   const locked = running; // fields are read-only while the automated run is filling them
@@ -793,6 +817,7 @@ export default function Home() {
               {ranked.length === 0
                 ? <div className="empty">No candidate passes the current filters. To review the full pool, untick “Only show candidates who meet …” under Min. years in step 1, or “Only candidates meeting all must-haves” in step 4.</div>
                 : <div className="cards top">{shortlist.map((candidate) => candidateCard(candidate))}</div>}
+              {anyDemoContact && ranked.length > 0 && <p className="helper demo-note">{DEMO_NOTE}</p>}
               {ranked.length > 0 && shortlist.length < shortlistSize && (
                 <p className="helper short-note" role="status">
                   Showing {shortlist.length} of the top {shortlistSize}:{" "}
@@ -906,6 +931,30 @@ export default function Home() {
             <p className="key"><mark className="hit">counted</mark> <mark className="neg">negated, not counted</mark></p>
             <div className="resume-text">{highlightResume(evidenceCandidate.text, evidence)}</div>
             {blind && <p className="helper drawer-note">Blind screening hides names and file names in the results, but resume text is shown as written.</p>}
+          </aside>
+        </div>
+      )}
+      {cvCandidate && (
+        <div className="drawer-backdrop" onClick={() => setCvId(null)}>
+          <aside className="drawer cv-drawer" role="dialog" aria-modal="true" aria-label={`CV for ${label(cvCandidate)}`} onClick={(event) => event.stopPropagation()}>
+            <div className="drawer-head">
+              <div>
+                <p className="eyebrow">CV</p>
+                <h2>{label(cvCandidate)}</h2>
+                <p>{cvCandidate.role ?? "Candidate"} · Rank #{rankOf.get(cvCandidate.id)}</p>
+                {showContact(cvCandidate) && (
+                  <p className="contact">
+                    {cvCandidate.email && <span>✉ <a href={`mailto:${cvCandidate.email}`}>{cvCandidate.email}</a>*</span>}
+                    {cvCandidate.phone && <span>☎ {cvCandidate.phone}*</span>}
+                  </p>
+                )}
+              </div>
+              <button type="button" className="close" aria-label="Close CV" onClick={() => setCvId(null)} autoFocus>×</button>
+            </div>
+            <div className="cv-text">{cvCandidate.text}</div>
+            <button type="button" className="cv-download" onClick={() => downloadCv(cvCandidate, label(cvCandidate), showContact(cvCandidate))}>Download CV (.txt)</button>
+            {(cvCandidate.name || cvCandidate.email) && <p className="helper drawer-note">{DEMO_NOTE}</p>}
+            {blind && <p className="helper drawer-note">Blind screening hides names and contact details, but resume text is shown as written.</p>}
           </aside>
         </div>
       )}

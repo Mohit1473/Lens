@@ -263,3 +263,17 @@ textarea.lead-input { min-height: 190px; border-color: var(--accent); }
 
 .exp-toggle { margin: 2px 0 12px !important; font-size: .86rem; }
 .short-note { margin: 10px 0 0; color: var(--text-2); }
+
+/* Fictional demo contact details and CV */
+.contact { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 0; font-size: .8rem; color: var(--muted); }
+.contact span { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.contact a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.card-actions { display: flex; gap: 8px; margin-top: 14px; }
+.card-actions button { white-space: nowrap; padding: 10px 8px; }
+.card-actions .evidence-btn { margin-top: 0; flex: 1; }
+.cv-btn { flex: 1; background: transparent; color: var(--ink); border: 1px solid currentColor; font-size: .82rem; }
+.cv-btn:hover { background: #0f1a2e14; }
+.demo-note { margin: 10px 0 0; color: var(--text-2); font-size: .8rem; }
+.cv-drawer { align-content: start; gap: 0; }
+.cv-text { white-space: pre-line; line-height: 1.6; font-size: .92rem; margin-top: 22px; padding-top: 18px; border-top: 1px solid #0f1a2e1a; }
+.cv-download { justify-self: start; margin-top: 20px; background: #0f1a2e; color: #fff; font-size: .82rem; }

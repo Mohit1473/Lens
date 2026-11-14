@@ -162,7 +162,8 @@ def blind_screen_results(
     for index, result in enumerate(results, start=1):
         anonymous_result = dict(result)
         anonymous_result["Candidate"] = f"Candidate {index:04d}"
-        anonymous_result.pop("File", None)
+        for identifier in ("File", "Candidate ID", "Email", "Phone"):
+            anonymous_result.pop(identifier, None)
         screened.append(anonymous_result)
     return screened
 
@@ -421,7 +422,11 @@ def rank_structured_resumes(
         evidence = lambda key: ", ".join(candidate.get(key, [])[:3]) or "—"
         ranked.append(
             {
-                "Candidate": str(candidate.get("candidate_id", "Anonymous candidate")),
+                "Candidate": str(candidate.get("name") or candidate.get("candidate_id", "Anonymous candidate")),
+                "Candidate ID": str(candidate.get("candidate_id", "")),
+                # Fictional demo contact details; display-only, removed by blind screening.
+                "Email": str(candidate.get("email") or "—"),
+                "Phone": str(candidate.get("phone") or "—"),
                 "Primary role": str(candidate.get("primary_role", "General candidate")),
                 # Shown for review only; never part of the score.
                 "Career level": str(candidate.get("career_level") or "—"),

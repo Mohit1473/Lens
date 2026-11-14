@@ -28,6 +28,7 @@ from src.resume_matcher import (
     recognize_skills,
     score_contributions,
 )
+from src.demo_profiles import DEMO_NOTE_MARKDOWN, add_demo_profiles, cv_filename, cv_markdown, cv_text
 from scripts.import_structured_resumes import CAREER_LEVELS, load_sanitized_candidates, prepare_candidates
 
 
@@ -78,6 +79,9 @@ PAGE_CSS = f"""
               padding: 18px 20px; height: 100%; }}
   .jrm-card h3 {{ margin: 0; font-size: 1.15rem; color: {INK}; }}
   .jrm-card .role {{ color: {INK_SECONDARY}; font-size: .9rem; margin-bottom: 10px; }}
+  .jrm-card .contact {{ color: {INK_SECONDARY}; font-size: .85rem; margin: -6px 0 10px; line-height: 1.5; }}
+  .jrm-card .contact a {{ color: #184f95; text-decoration: none; }}
+  .jrm-card .fake {{ color: {INK_MUTED}; font-weight: 600; }}
   .jrm-card .career {{ display: inline-block; color: {INK_SECONDARY}; font-size: .78rem; font-weight: 600;
     border: 1px solid #d0d7e2; border-radius: 99px; padding: 2px 10px; margin: -4px 0 10px; }}
   .jrm-card .score {{ font-size: 2.4rem; font-weight: 700; color: {INK}; line-height: 1.1; }}
@@ -118,11 +122,11 @@ def load_structured_candidates() -> list[dict[str, object]]:
     if STRUCTURED_DATASET_PATH.is_file():
         records = json.loads(STRUCTURED_DATASET_PATH.read_text(encoding="utf-8"))
         if records and "career_level" in records[0]:
-            return records
+            return add_demo_profiles(records)
     else:
         records = load_sanitized_candidates()
     # Older files lack career fields: add them and drop unusable records on the fly.
-    return prepare_candidates(records)[0]
+    return add_demo_profiles(prepare_candidates(records)[0])
 
 
 def balanced_sample(records: list[dict[str, object]], limit: int) -> list[dict[str, object]]:
@@ -161,6 +165,8 @@ def build_display_frame(results: list[dict], blind_screening: bool) -> pd.DataFr
     """Results as a DataFrame, anonymised when blind screening is on."""
     frame = pd.DataFrame(blind_screen_results(results) if blind_screening else results)
     frame.insert(0, "Rank", range(1, len(frame) + 1))
+    # Internal key to open the right CV; never shown or exported.
+    frame["_record_id"] = [str(result.get("Candidate ID", "")) for result in results]
     # Chart axes need unique labels; uploaded files can share a name.
     duplicated = frame["Candidate"].duplicated(keep=False)
     frame["Label"] = [
@@ -414,11 +420,30 @@ def career_line(row: pd.Series) -> str:
     )
 
 
+def has_contact(row: pd.Series) -> bool:
+    """True when the row carries fictional demo contact details (not blind-screened)."""
+    return str(row.get("Email", "—")) not in {"", "—", "nan"}
+
+
+def contact_line(row: pd.Series) -> str:
+    """Fictional email and phone, each marked with an asterisk."""
+    if not has_contact(row):
+        return ""
+    email, phone = escape(str(row["Email"])), escape(str(row.get("Phone", "")))
+    return (
+        f'<div class="contact" title="Fictional demo details. No real personal information.">'
+        f'✉ <a href="mailto:{email}">{email}</a><span class="fake">*</span><br>'
+        f'☎ {phone}<span class="fake">*</span></div>'
+    )
+
+
 def candidate_card(row: pd.Series, has_required_skills: bool, show_evidence: bool = True) -> str:
+    star = '<span class="fake" title="Fictional name">*</span>' if has_contact(row) else ""
     html = [
         '<div class="jrm-card">',
-        f"<h3>{escape(str(row['Candidate']))}</h3>",
+        f"<h3>{escape(str(row['Candidate']))}{star}</h3>",
         f'<div class="role">Rank #{int(row["Rank"])} · {escape(role_of(row))}</div>',
+        contact_line(row),
         career_line(row),
         f'<div class="score">{float(row["Match score"]):.1f}<small> / 100</small></div>',
         component_bar(row, has_required_skills),
@@ -474,7 +499,8 @@ def render_kpis(frame: pd.DataFrame, must_haves: list[str], skipped: int) -> Non
     cards = [
         kpi_card("Candidates analysed", f"{len(frame):,}",
                  f"{skipped} unreadable file(s) skipped" if skipped else "All files readable"),
-        kpi_card("Top match", f"{float(top['Match score']):.1f}", str(top["Candidate"])),
+        kpi_card("Top match", f"{float(top['Match score']):.1f}",
+                 f"{top['Candidate']}*" if has_contact(top) else str(top["Candidate"])),
         kpi_card(
             "Meet all must-haves",
             f"{met:,}" if must_haves else "—",
@@ -531,7 +557,7 @@ def render_ranking(frame: pd.DataFrame) -> None:
     table["Must-have status"] = table["Must-have status"].map(
         {"All must-haves met": "✓ All met", "Review required": "⚠ Review"}
     ).fillna(table["Must-have status"])
-    columns = [c for c in ("Rank", "Candidate", "Primary role", "Category", "Career level",
+    columns = [c for c in ("Rank", "Candidate", "Email", "Primary role", "Category", "Career level",
                            "Experience (est.)", "Employment", "Match score",
                            "Matched skills", "Missing skills", "Must-have status") if c in table]
     st.caption(f"Showing {len(table):,} of {len(frame):,} candidates")
@@ -596,7 +622,9 @@ def render_shortlist(frame: pd.DataFrame, must_haves: list[str]) -> None:
         rows.append(
             {
                 "Rank": int(row["Rank"]),
-                "Candidate": row["Candidate"],
+                "Candidate": f"{row['Candidate']}*" if has_contact(row) else row["Candidate"],
+                **{column: f"{row[column]}*" for column in ("Email", "Phone")
+                   if column in row and has_contact(row)},
                 **{column: row[column] for column in ("Primary role", "Career level", "Experience (est.)")
                    if column in row and str(row[column]) not in {"", "—", "nan"}},
                 "Match score": float(row["Match score"]),
@@ -625,6 +653,8 @@ def render_shortlist(frame: pd.DataFrame, must_haves: list[str]) -> None:
         "The recommendation is based on the visible score components and skill evidence. "
         "It does not reject or decide on any candidate."
     )
+    if has_contact(recommended.iloc[0]):
+        st.caption(DEMO_NOTE_MARKDOWN)
 
 
 def render_compare(frame: pd.DataFrame, required_skills: list[str]) -> None:
@@ -648,7 +678,19 @@ def render_compare(frame: pd.DataFrame, required_skills: list[str]) -> None:
     st.altair_chart(comparison_chart(frame.loc[chosen], components), width="stretch", theme=None)
 
 
-def render_profile(frame: pd.DataFrame, required_skills: list[str]) -> None:
+@st.dialog("Candidate CV", width="large")
+def show_cv(record: dict, blind: bool) -> None:
+    """Pop-up with the candidate's CV and a download button."""
+    st.markdown(cv_markdown(record, blind))
+    st.caption(DEMO_NOTE_MARKDOWN)
+    st.download_button(
+        "Download CV (.txt)", data=cv_text(record, blind), file_name=cv_filename(record),
+        mime="text/plain", icon=":material/download:",
+    )
+
+
+def render_profile(frame: pd.DataFrame, required_skills: list[str],
+                   records: dict[str, dict] | None = None, blind: bool = False) -> None:
     options = list(frame.index)
     index = st.selectbox(
         "Candidate",
@@ -661,6 +703,12 @@ def render_profile(frame: pd.DataFrame, required_skills: list[str]) -> None:
     left, right = st.columns([2, 3], gap="large")
     with left:
         st.markdown(candidate_card(row, has_required), unsafe_allow_html=True)
+        record = (records or {}).get(str(row.get("_record_id", "")))
+        if record is not None:
+            if st.button("View CV", icon=":material/description:", key=f"cv_{index}", width="stretch"):
+                show_cv(record, blind)
+        if has_contact(row):
+            st.caption(DEMO_NOTE_MARKDOWN)
     with right:
         st.markdown("#### Why this score")
         weights = SCORE_WEIGHTS if has_required else FALLBACK_SCORE_WEIGHTS
@@ -687,7 +735,7 @@ def render_profile(frame: pd.DataFrame, required_skills: list[str]) -> None:
 
 
 def render_export(frame: pd.DataFrame, analysis: dict, blind_screening: bool) -> None:
-    export = frame.drop(columns=["Label"])
+    export = frame.drop(columns=["Label", "_record_id"])
     left, right = st.columns(2)
     left.download_button(
         "Download ranking (CSV)",
@@ -787,7 +835,7 @@ def sidebar_inputs() -> dict:
                 )
 
         st.markdown("### Options")
-        blind = st.toggle("Blind screening", value=True,
+        blind = st.toggle("Blind screening", value=False,
                           help="Hide candidate names and file names in results and exports.")
         analyse = st.button("Analyse candidates", type="primary", width="stretch",
                             icon=":material/insights:")
@@ -803,6 +851,7 @@ def run_analysis(inputs: dict) -> None:
         st.sidebar.warning("Enter a job description first.")
         return
     errors: list[str] = []
+    records: dict[str, dict] = {}
     if inputs["source"] == SOURCE_UPLOAD:
         uploads = inputs["uploads"]
         if not uploads:
@@ -825,13 +874,14 @@ def run_analysis(inputs: dict) -> None:
         if not inputs["candidates"]:
             st.sidebar.warning("The demo dataset is not available.")
             return
+        sample = balanced_sample(inputs["candidates"], inputs["limit"])
+        records = {str(record.get("candidate_id")): record for record in sample}
         with st.spinner(f"Analysing {inputs['limit']} candidates…"):
-            results = rank_structured_resumes(
-                balanced_sample(inputs["candidates"], inputs["limit"]), inputs["job"], inputs["must_haves"]
-            )
+            results = rank_structured_resumes(sample, inputs["job"], inputs["must_haves"])
     st.session_state["analysis"] = {
         "results": results, "errors": errors, "job": inputs["job"],
         "must_haves": list(inputs["must_haves"]), "source": inputs["source"],
+        "records": records,
     }
 
 
@@ -879,6 +929,6 @@ else:
     with compare:
         render_compare(frame, required_skills)
     with profile:
-        render_profile(frame, required_skills)
+        render_profile(frame, required_skills, analysis.get("records"), inputs["blind"])
     with export:
         render_export(frame, analysis, inputs["blind"])

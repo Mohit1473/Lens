@@ -7,6 +7,17 @@ under **Unreleased** before sharing or deploying the application.
 
 ### Added
 
+- Fictional candidate names, emails (`example.com`) and phone numbers (`555`) for the demo
+  candidates in both apps, each marked with an asterisk and a note that no real personal
+  information is shown. Every candidate gets a different name. Display-only, never scored.
+- **View CV** button: the dashboard opens a formatted CV in a pop-up and the web app opens it
+  in a side panel; both can download it as a `.txt` file.
+
+### Changed
+
+- Blind screening is now off by default so names show; turning it on hides names, contact
+  details and file names.
+
 - Structured dataset: career level (Intern to Lead), estimated experience band and
   employment types kept from the source job tags; role names tidied ("Devops" -> "DevOps").
   Duplicates, very short resumes and resumes with no recognised skills are removed.
