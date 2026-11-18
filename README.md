@@ -10,7 +10,7 @@ and the final call stays with a person.
 
 **Live demo:** [lens-xr1e.vercel.app](https://lens-xr1e.vercel.app) (the web app; runs entirely in your browser)
 
-![Lens web app: ranked shortlist with evidence for each candidate](docs/screenshots/web-shortlist.png)
+![Lens in motion: the shortlist comes into focus, then a candidate moves through the pipeline](docs/screenshots/web-motion.gif)
 
 ## How it works
 
@@ -23,6 +23,8 @@ and the final call stays with a person.
 4. **Review the shortlist.** Every candidate shows a score ring out of 100, a bar
    showing how many points came from skills, keywords and text similarity, and
    whether all must-haves are met.
+
+   ![Lens web app: ranked shortlist with evidence for each candidate](docs/screenshots/web-shortlist.png)
 5. **See what stands out.** Awards, competition results (HackerRank, Kaggle,
    hackathons), certifications and internships are pulled out of each resume and shown
    on the card, so a recruiter can understand the candidate beyond the score.
@@ -40,6 +42,37 @@ fills the job title, seniority, minimum years, employment type and location for 
 
 Prefer one click? **Auto-run all steps** fills the form and builds the shortlist for you,
 showing each step as it goes.
+
+![Auto-run filling in the brief and ticking must-haves step by step](docs/screenshots/web-auto-run.png)
+
+### Review queue: suggested rejections, confirmed by a person
+
+Set the rules in step 4 (missing a must-have, score below a threshold, clearly short on
+experience). Candidates who match appear in the **Review queue** with the reason for
+each. Nobody is rejected until you click **Confirm rejection**; **Keep** leaves them in
+the running, and both choices are recorded.
+
+![Review queue listing each suggested rejection with its reasons](docs/screenshots/web-review-queue.png)
+
+### Hiring pipeline
+
+Drag candidates from **New** through **Shortlisted**, **Interview**, **Offer** and
+**Hired** (or **Rejected**), or use the arrows on each card. Click a name to rate the
+candidate, keep interview notes, see the activity history and open an email draft for an
+interview invite, an offer or the outcome.
+
+![Pipeline board with candidates in each stage](docs/screenshots/web-pipeline.png)
+
+![Candidate panel with stage, star rating, notes, email drafts and activity](docs/screenshots/web-candidate-panel.png)
+
+### Python dashboard
+
+The Streamlit dashboard runs the same scoring over the 4,700-resume demo dataset, with
+charts, filters by role, career level and employment type, and a recommended shortlist.
+
+![Streamlit dashboard: KPIs, score breakdown, distribution and skills matrix](docs/screenshots/streamlit-dashboard.png)
+
+![Streamlit recommended shortlist with fictional names and contact details](docs/screenshots/streamlit-shortlist.png)
 
 ## Features
 

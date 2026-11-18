@@ -162,6 +162,7 @@ footer a:hover { color: var(--accent); border-color: var(--accent); }
 
 /* --- Score ring + points breakdown ------------------------------------------ */
 .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.card-head > div { flex: 1; min-width: 0; }
 .card-head h3 { margin-top: 10px; }
 .ring { flex: none; }
 .ring-track { fill: none; stroke: #e6eaf2; stroke-width: 8; }
@@ -395,8 +396,8 @@ h1 { font-weight: 800; }
 .f-new { background: var(--st-new); } .f-shortlisted { background: var(--st-shortlisted); } .f-interview { background: var(--st-interview); }
 .f-offer { background: var(--st-offer); } .f-hired { background: var(--st-hired); } .f-rejected { background: var(--st-rejected); }
 .board-hint { color: var(--text-3); font-size: .8rem; margin: 0 0 12px; }
-.board { display: grid; grid-template-columns: repeat(6, minmax(150px, 1fr)); gap: 10px; overflow-x: auto; padding-bottom: 6px; }
-.column { background: var(--panel); border: 1px solid var(--line-dark); border-radius: 14px; padding: 10px; min-height: 260px; transition: border-color .2s, background .2s, transform .2s; }
+.board { display: grid; grid-template-columns: repeat(6, minmax(118px, 1fr)); gap: 8px; overflow-x: auto; padding-bottom: 6px; }
+.column { min-width: 0; background: var(--panel); border: 1px solid var(--line-dark); border-radius: 14px; padding: 8px; min-height: 260px; transition: border-color .2s, background .2s, transform .2s; }
 .column.over { border-color: var(--accent); background: var(--panel-2); transform: translateY(-2px); }
 .column h3 { display: flex; align-items: center; gap: 7px; margin: 2px 2px 10px; font-size: .92rem; color: #fff; }
 .column h3 em { margin-left: auto; font-style: normal; font-family: system-ui, sans-serif; font-size: .72rem; color: var(--text-2); background: #ffffff10; padding: 1px 7px; border-radius: 99px; }
@@ -405,13 +406,13 @@ h1 { font-weight: 800; }
 .c-offer .stage-dot { background: var(--st-offer); } .c-hired .stage-dot { background: var(--st-hired); } .c-rejected .stage-dot { background: var(--st-rejected); }
 .column-body { display: grid; gap: 8px; }
 .column-empty { margin: 0; padding: 18px 6px; text-align: center; color: var(--text-3); font-size: .78rem; border: 1px dashed var(--field-line); border-radius: 10px; }
-.chip { position: relative; background: var(--card); color: var(--ink); border-radius: 11px; padding: 10px; cursor: grab; animation: land .45s var(--ease-spring) both; box-shadow: 0 1px 0 #00000022; }
+.chip { position: relative; background: var(--card); color: var(--ink); border-radius: 11px; padding: 9px; cursor: grab; animation: land .45s var(--ease-spring) both; box-shadow: 0 1px 0 #00000022; }
 .chip:active { cursor: grabbing; }
 .chip.lifted { opacity: .45; transform: rotate(-2deg) scale(.98); }
 @keyframes land { from { opacity: 0; transform: translateY(-10px) scale(.92); } to { opacity: 1; transform: none; } }
 .chip-top { display: flex; gap: 6px; align-items: flex-start; justify-content: space-between; }
 .chip .name-link { font-size: .84rem; line-height: 1.25; word-break: break-word; }
-.chip .dial { width: 32px; height: 32px; }
+.chip .dial { width: 30px; height: 30px; }
 .chip .dial b { font-size: .7rem; }
 .chip-role { display: block; color: var(--muted); font-size: .74rem; margin-top: 3px; }
 .chip-meta { display: flex; gap: 8px; align-items: center; margin-top: 5px; font-size: .7rem; color: var(--muted); }
