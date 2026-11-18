@@ -7,12 +7,17 @@ import { BLANK_ROLE, DEFAULT_TEMPLATE, EDITED_ROLE, EMPLOYMENT_TYPES, EXPERIENCE
 import { ExperienceEstimate, ExperienceStatus, estimateExperience, experienceStatus, formatYears, requiredYearsFromJob } from "../lib/experience";
 import { inferRole } from "../lib/roleInfer";
 import { HIGHLIGHT_LABELS, Highlight, HighlightCategory, findHighlights } from "../lib/highlights";
+import { DEFAULT_RULES, EmailKind, Pipeline, RejectRules, SCORE_THRESHOLDS, STAGES, STAGE_LABELS, Stage, emptyEntry, logged, moveTo, parsePipeline, rejectionReasons } from "../lib/pipeline";
+import { BoardItem, CandidatePanel, EmailComposer, PipelineBoard, ReviewQueue, Toast } from "./Pipeline";
 
 type Mode = "manual" | "automated";
+type View = "shortlist" | "review" | "pipeline";
 type StepState = "done" | "active" | "pending";
 
 const STORAGE_KEY = "lens-form-v1";
 const ROLES_KEY = "lens-saved-roles-v1";
+const PIPELINE_KEY = "lens-pipeline-v1";
+const RULES_KEY = "lens-reject-rules-v1";
 const MIN_JOB_CHARS = 40; // a couple of sentences, enough to detect skills and keywords
 const SHORTLIST_SIZES = [3, 5, 8];
 const STEPS = [
@@ -74,16 +79,35 @@ function uniqueIds(names: string[]): string[] {
   });
 }
 
-/** Circular gauge for a 0–100 match score. */
+/** Counts up to a number once, unless the viewer prefers reduced motion. */
+function useCountUp(target: number, duration = 900) {
+  const [value, setValue] = useState(target);
+  useEffect(() => {
+    if (typeof window === "undefined" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setValue(target); return; }
+    let frame = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      setValue(t < 1 ? Math.round(target * (1 - Math.pow(1 - t, 3)) * 10) / 10 : target);
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, duration]);
+  return value;
+}
+
+/** Circular gauge for a 0–100 match score; the arc draws in and the number counts up. */
 function ScoreRing({ score, size = 84 }: { score: number; size?: number }) {
   const radius = 34;
   const circumference = 2 * Math.PI * radius;
   const filled = (Math.max(0, Math.min(score, 100)) / 100) * circumference;
+  const shown = useCountUp(score);
   return (
     <svg className="ring" width={size} height={size} viewBox="0 0 84 84" role="img" aria-label={`Match score ${score} out of 100`}>
       <circle cx="42" cy="42" r={radius} className="ring-track" />
-      <circle cx="42" cy="42" r={radius} className="ring-value" strokeDasharray={`${filled} ${circumference}`} transform="rotate(-90 42 42)" />
-      <text x="42" y="44" textAnchor="middle" className="ring-score">{score}</text>
+      <circle cx="42" cy="42" r={radius} className="ring-value" strokeDasharray={`${filled} ${circumference}`} style={{ "--filled": `${filled}px`, "--circ": `${circumference}px` } as React.CSSProperties} transform="rotate(-90 42 42)" />
+      <text x="42" y="44" textAnchor="middle" className="ring-score">{shown}</text>
       <text x="42" y="58" textAnchor="middle" className="ring-out">/100</text>
     </svg>
   );
@@ -126,6 +150,21 @@ function highlightResume(text: string, evidence: Evidence[]): ReactNode[] {
   return nodes;
 }
 
+/** The Lens mark: six aperture blades that open on page load and turn while Auto-run works. */
+function Aperture({ busy = false, size = 64 }: { busy?: boolean; size?: number }) {
+  return (
+    <svg className={`aperture${busy ? " busy" : ""}`} width={size} height={size} viewBox="-50 -50 100 100" aria-hidden="true">
+      <circle r="47" className="ap-rim" />
+      <g className="ap-blades">
+        {Array.from({ length: 6 }, (_, index) => (
+          <path key={index} className="ap-blade" style={{ "--i": index } as React.CSSProperties} transform={`rotate(${index * 60})`} d="M0 -44 A44 44 0 0 1 38.1 -22 L8 4 Z" />
+        ))}
+      </g>
+      <circle r="11" className="ap-iris" />
+    </svg>
+  );
+}
+
 export default function Home() {
   // --- Form state, prefilled with sensible defaults -------------------------
   const [mode, setMode] = useState<Mode>("manual");
@@ -154,6 +193,15 @@ export default function Home() {
   // In "Write my own role", fields the recruiter has changed by hand; the rest follow the job description.
   const [touched, setTouched] = useState<string[]>([]);
 
+  // --- Hiring pipeline (per browser) -------------------------------------------
+  const [pipeline, setPipeline] = useState<Pipeline>({});
+  const [rules, setRules] = useState<RejectRules>(DEFAULT_RULES);
+  const [view, setView] = useState<View>("shortlist");
+  const [panelId, setPanelId] = useState<string | null>(null);
+  const [email, setEmail] = useState<{ kind: EmailKind; id: string } | null>(null);
+  const [toast, setToast] = useState({ text: "", n: 0 });
+  const pipelineLoaded = useRef(false);
+
   // --- Automated run state ---------------------------------------------------
   const [running, setRunning] = useState(false);
   const [phase, setPhase] = useState(-1); // index into RUN_PHASES, -1 when idle
@@ -176,6 +224,15 @@ export default function Home() {
   // --- Restore the last-used form (per browser) -------------------------------
   useEffect(() => {
     try {
+      setPipeline(parsePipeline(JSON.parse(window.localStorage.getItem(PIPELINE_KEY) ?? "{}")));
+      const savedRules = JSON.parse(window.localStorage.getItem(RULES_KEY) ?? "null");
+      if (savedRules && typeof savedRules === "object") {
+        setRules({
+          missingMustHave: typeof savedRules.missingMustHave === "boolean" ? savedRules.missingMustHave : DEFAULT_RULES.missingMustHave,
+          minScore: (SCORE_THRESHOLDS as readonly (number | null)[]).includes(savedRules.minScore) ? savedRules.minScore : DEFAULT_RULES.minScore,
+          belowExperience: typeof savedRules.belowExperience === "boolean" ? savedRules.belowExperience : DEFAULT_RULES.belowExperience,
+        });
+      }
       const roles = JSON.parse(window.localStorage.getItem(ROLES_KEY) ?? "[]");
       if (Array.isArray(roles)) setSavedRoles(roles.filter((role) => role && typeof role.id === "string" && typeof role.title === "string" && typeof role.description === "string"));
       const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "null");
@@ -213,6 +270,22 @@ export default function Home() {
     }
   }, [templateId, title, seniority, location, job, selectedSkills, additionalSkills, strictMustHaveFilter, blind, shortlistSize, mode, minYears, experienceFilter, employmentType, touched, running]);
 
+  useEffect(() => {
+    if (!pipelineLoaded.current) { pipelineLoaded.current = true; return; } // skip the first render, before restore
+    try {
+      window.localStorage.setItem(PIPELINE_KEY, JSON.stringify(pipeline));
+      window.localStorage.setItem(RULES_KEY, JSON.stringify(rules));
+    } catch {
+      /* storage unavailable */
+    }
+  }, [pipeline, rules]);
+
+  useEffect(() => {
+    if (!toast.text) return;
+    const timer = setTimeout(() => setToast((current) => ({ ...current, text: "" })), 2600);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
   // Saved roles live in this browser only, under their own key.
   const rolesLoaded = useRef(false);
   useEffect(() => {
@@ -246,14 +319,78 @@ export default function Home() {
   // Candidates with unclear experience stay visible (flagged) rather than being filtered out.
   const passes = (candidate: RankedCandidate) =>
     (!strict || candidate.meetsMustHaves) && (!experienceFilterOn || experience(candidate).status !== "below");
-  const ranked = allRanked.filter(passes);
+  const entryOf = (id: string) => pipeline[id] ?? emptyEntry();
+  const isRejected = (candidate: RankedCandidate) => entryOf(candidate.id).stage === "rejected";
+  const ranked = allRanked.filter((candidate) => passes(candidate) && !isRejected(candidate));
   const shortlist = ranked.slice(0, shortlistSize);
-  const alternatives = strict || experienceFilterOn ? allRanked.filter((candidate) => !passes(candidate)).slice(0, 3) : [];
+  const alternatives = strict || experienceFilterOn ? allRanked.filter((candidate) => !passes(candidate) && !isRejected(candidate)).slice(0, 3) : [];
+  const rejectedCount = allRanked.filter(isRejected).length;
   const meetsExperience = allRanked.filter((candidate) => experience(candidate).status === "meets").length;
   // One label per candidate everywhere (cards, table, CSV), based on overall rank.
   const label = (candidate: RankedCandidate) =>
     blind ? `Candidate ${String(rankOf.get(candidate.id) ?? 0).padStart(4, "0")}` : candidate.name ? `${candidate.name}*` : candidate.id;
   const showContact = (candidate: RankedCandidate) => !blind && Boolean(candidate.email || candidate.phone);
+
+  // --- Suggested rejections and pipeline moves ------------------------------------------
+  const reasonsOf = (candidate: RankedCandidate) => {
+    const { estimate, status } = experience(candidate);
+    return rejectionReasons({
+      score: candidate.score,
+      missingMustHaves: candidate.missingMustHaves,
+      experienceStatus: status,
+      experienceText: `${formatYears(estimate.years)} experience`,
+      minYears,
+    }, rules);
+  };
+  const boardItem = (candidate: RankedCandidate): BoardItem => ({
+    id: candidate.id,
+    label: label(candidate),
+    role: candidate.role ?? "Candidate",
+    score: candidate.score,
+    entry: entryOf(candidate.id),
+    reasons: reasonsOf(candidate),
+    email: showContact(candidate) ? candidate.email : undefined,
+  });
+  const boardItems = allRanked.map(boardItem);
+  const reviewItems = boardItems.filter((item) => item.reasons.length > 0 && item.entry.stage === "new" && !item.entry.kept);
+  const inPipeline = boardItems.filter((item) => item.entry.stage !== "new").length;
+
+  function notify(text: string) {
+    setToast((current) => ({ text, n: current.n + 1 }));
+  }
+  function updateEntry(id: string, change: (entry: ReturnType<typeof emptyEntry>) => ReturnType<typeof emptyEntry>) {
+    setPipeline((current) => ({ ...current, [id]: change(current[id] ?? emptyEntry()) }));
+  }
+  function moveCandidate(id: string, stage: Stage, reason?: string) {
+    const item = boardItems.find((candidate) => candidate.id === id);
+    if (!item || item.entry.stage === stage) return;
+    updateEntry(id, (entry) => moveTo(entry, stage, reason));
+    notify(stage === "hired" ? `${item.label} hired 🎉` : `${item.label} moved to ${STAGE_LABELS[stage]}`);
+  }
+  function confirmRejection(id: string) {
+    const item = reviewItems.find((candidate) => candidate.id === id);
+    if (!item) return;
+    updateEntry(id, (entry) => moveTo(entry, "rejected", `Confirmed suggested rejection: ${item.reasons.join("; ")}`));
+    notify(`${item.label} moved to Rejected`);
+  }
+  function keepCandidate(id: string) {
+    const item = reviewItems.find((candidate) => candidate.id === id);
+    if (!item) return;
+    updateEntry(id, (entry) => logged({ ...entry, kept: true }, `Kept despite: ${item.reasons.join("; ")}`));
+    notify(`${item.label} kept in the running`);
+  }
+  function confirmAll() {
+    setPipeline((current) => {
+      const next = { ...current };
+      for (const item of reviewItems) next[item.id] = moveTo(next[item.id] ?? emptyEntry(), "rejected", `Confirmed suggested rejection: ${item.reasons.join("; ")}`);
+      return next;
+    });
+    notify(`${reviewItems.length} candidate${reviewItems.length === 1 ? "" : "s"} moved to Rejected`);
+  }
+  function clearPipeline() {
+    setPipeline({});
+    notify("Pipeline cleared: everyone is back in New");
+  }
 
   // --- Step tracker -----------------------------------------------------------
   const jobReady = title.trim().length > 0 && job.trim().length >= MIN_JOB_CHARS;
@@ -432,8 +569,9 @@ export default function Home() {
     setCandidates(demoCandidates);
     setUsingDemoCandidates(true);
     setStrictMustHaveFilter(true);
-    setBlind(true);
+    setBlind(false);
     setShortlistSize(5);
+    setRules(DEFAULT_RULES);
     setExperienceFilter(false);
     setRoleNote("");
     setTouched([]);
@@ -566,9 +704,10 @@ export default function Home() {
     );
   }
 
-  function candidateCard(candidate: RankedCandidate, reviewOnly = false) {
+  function candidateCard(candidate: RankedCandidate, reviewOnly = false, index = 0) {
+    const stage = entryOf(candidate.id).stage;
     return (
-      <article className={reviewOnly ? "review-card" : ""} key={candidate.id}>
+      <article className={reviewOnly ? "review-card" : ""} key={candidate.id} style={{ "--i": index } as React.CSSProperties}>
         <div className="card-head">
           <div>
             <div className="rank">#{rankOf.get(candidate.id)}</div>
@@ -589,6 +728,13 @@ export default function Home() {
         {highlightChips(candidate)}
         <div className="skills"><b>Matched</b>{candidate.matchedSkills.length ? candidate.matchedSkills.map((skill) => <span key={skill}>{skill}</span>) : <em>None shown</em>}</div>
         <div className="skills missing"><b>Missing</b>{candidate.missingMustHaves.length ? candidate.missingMustHaves.map((skill) => <span key={skill}>{skill}</span>) : <em>None</em>}</div>
+        <label className={`stage-select st-${stage}`}>
+          <span>Stage</span>
+          <select value={stage} onChange={(event) => moveCandidate(candidate.id, event.target.value as Stage)} aria-label={`Stage for ${label(candidate)}`}>
+            {STAGES.map((value) => <option key={value} value={value}>{STAGE_LABELS[value]}</option>)}
+          </select>
+          <button type="button" className="open-panel" onClick={() => setPanelId(candidate.id)}>Notes &amp; email</button>
+        </label>
         <div className="card-actions">
           <button type="button" className="cv-btn" onClick={() => setCvId(candidate.id)}>View CV</button>
           <button type="button" className="evidence-btn" onClick={() => setEvidenceId(candidate.id)}>Evidence →</button>
@@ -602,6 +748,8 @@ export default function Home() {
   const cvCandidate = cvId ? allRanked.find((candidate) => candidate.id === cvId) : undefined;
   const anyDemoContact = !blind && allRanked.some((candidate) => candidate.email || candidate.phone);
   const evidence = evidenceCandidate ? findEvidence(evidenceCandidate.text, requiredSkills) : [];
+  const panelItem = panelId ? boardItems.find((item) => item.id === panelId) : undefined;
+  const emailItem = email ? boardItems.find((item) => item.id === email.id) : undefined;
 
   const locked = running; // fields are read-only while the automated run is filling them
   const phaseText = (index: number) =>
@@ -636,7 +784,7 @@ export default function Home() {
     <main>
       <header className="topbar">
         <div>
-          <h1>Lens</h1>
+          <h1 className="brand"><Aperture busy={running} />Lens</h1>
           <p className="tagline">See who fits — and exactly why.</p>
           <p className="intro">Drop in a role and a stack of resumes. Lens surfaces the strongest matches and traces every score back to the skills it found, so the final call stays yours. Work through it step by step, or let Auto-run handle it in one click.</p>
         </div>
@@ -779,6 +927,17 @@ export default function Home() {
             <label className="toggle"><input type="checkbox" disabled={locked} checked={strictMustHaveFilter} onChange={(event) => setStrictMustHaveFilter(event.target.checked)} /> Only candidates meeting all must-haves</label>
             <p className="helper">Experience is estimated from the resume and never added to the score. To show only candidates with enough experience, use the switch under Min. years in step 1; candidates whose experience is unclear stay visible, flagged for review.</p>
             <label className="toggle"><input type="checkbox" disabled={locked} checked={blind} onChange={(event) => setBlind(event.target.checked)} /> Blind screening (hide names)</label>
+            <div className="rules">
+              <p className="rules-title">Suggest rejection when a candidate…</p>
+              <label className="toggle"><input type="checkbox" disabled={locked} checked={rules.missingMustHave} onChange={(event) => setRules({ ...rules, missingMustHave: event.target.checked })} /> is missing a must-have skill</label>
+              <label className="toggle rule-score">has a match score below
+                <select value={rules.minScore ?? ""} disabled={locked} onChange={(event) => setRules({ ...rules, minScore: event.target.value === "" ? null : Number(event.target.value) })}>
+                  {SCORE_THRESHOLDS.map((value) => <option key={value ?? "off"} value={value ?? ""}>{value === null ? "Off" : value}</option>)}
+                </select>
+              </label>
+              <label className="toggle"><input type="checkbox" disabled={locked || minYears === null} checked={rules.belowExperience && minYears !== null} onChange={(event) => setRules({ ...rules, belowExperience: event.target.checked })} /> has clearly less than {minYears === null ? "the minimum" : `${minYears}+ years`}</label>
+              <p className="helper">Suggestions appear in the Review queue with their reasons. Nobody is rejected until you confirm.</p>
+            </div>
             <button type="button" className="secondary" disabled={locked} onClick={resetForm}>Reset to defaults</button>
           </section>
         </aside>
@@ -786,7 +945,7 @@ export default function Home() {
         <section className={`results${revealed ? "" : " pending"}`} ref={resultsRef}>
           {!revealed ? (
             <div className="placeholder">
-              <div className="spinner" aria-hidden="true" />
+              <Aperture busy size={56} />
               <p>{phaseText(phase) ?? "Preparing…"}</p>
               <span>The shortlist appears here when the automated run finishes.</span>
             </div>
@@ -808,6 +967,34 @@ export default function Home() {
                 <div><span>Top evidence match</span><strong>{allRanked[0]?.score ?? 0}%</strong></div>
                 <div><span>{minYears === null ? "Experience requirement" : `Meet ${minYears}+ years`}</span><strong>{minYears === null ? "Any" : meetsExperience}</strong></div>
               </div>
+              <div className="tabs" role="tablist" aria-label="Results view" style={{ "--tab": ["shortlist", "review", "pipeline"].indexOf(view) } as React.CSSProperties}>
+                {([
+                  ["shortlist", "Shortlist", shortlist.length],
+                  ["review", "Review queue", reviewItems.length],
+                  ["pipeline", "Pipeline", inPipeline],
+                ] as [View, string, number][]).map(([value, text, count]) => (
+                  <button key={value} type="button" role="tab" aria-selected={view === value} className={view === value ? "on" : ""} onClick={() => setView(value)}>
+                    <span>{text}</span><em className={value === "review" && count > 0 ? "hot" : ""}>{count}</em>
+                  </button>
+                ))}
+                <span className="tab-ink" aria-hidden="true" />
+              </div>
+              {view === "review" && (
+                <div className="view" key="review">
+                  <ReviewQueue items={reviewItems} onConfirm={confirmRejection} onKeep={keepCandidate} onConfirmAll={confirmAll} onOpen={setPanelId} />
+                </div>
+              )}
+              {view === "pipeline" && (
+                <div className="view" key="pipeline">
+                  <div className="pipeline-head">
+                    <h2>{title.trim() ? `${title.trim()} pipeline` : "Pipeline"}</h2>
+                    {inPipeline > 0 && <button type="button" className="text-btn" onClick={clearPipeline}>Clear pipeline</button>}
+                  </div>
+                  <PipelineBoard items={boardItems} onMove={(id, stage) => moveCandidate(id, stage)} onOpen={setPanelId} />
+                  {anyDemoContact && <p className="helper demo-note">{DEMO_NOTE}</p>}
+                </div>
+              )}
+              {view === "shortlist" && (<div className="view" key="shortlist">
               <div className="shortlist-heading">
                 <div>
                   <p className="eyebrow">RECOMMENDED SHORTLIST</p>
@@ -818,7 +1005,7 @@ export default function Home() {
               </div>
               {ranked.length === 0
                 ? <div className="empty">No candidate passes the current filters. To review the full pool, untick “Only show candidates who meet …” under Min. years in step 1, or “Only candidates meeting all must-haves” in step 4.</div>
-                : <div className="cards top">{shortlist.map((candidate) => candidateCard(candidate))}</div>}
+                : <div className="cards top" key={`${title}-${mustHaves.join()}-${shortlistSize}`}>{shortlist.map((candidate, index) => candidateCard(candidate, false, index))}</div>}
               {anyDemoContact && ranked.length > 0 && <p className="helper demo-note">{DEMO_NOTE}</p>}
               {ranked.length > 0 && shortlist.length < shortlistSize && (
                 <p className="helper short-note" role="status">
@@ -833,7 +1020,7 @@ export default function Home() {
                   <p className="eyebrow">ADDITIONAL CANDIDATES FOR REVIEW</p>
                   <h2>Strongest alternatives</h2>
                   <p>These candidates have strong evidence-match scores but are missing a selected must-have{experienceFilterOn ? " or fall below the experience requirement" : ""}.</p>
-                  <div className="cards">{alternatives.map((candidate) => candidateCard(candidate, true))}</div>
+                  <div className="cards">{alternatives.map((candidate, index) => candidateCard(candidate, true, index))}</div>
                 </section>
               )}
               {ranked.length > 0 && (
@@ -847,6 +1034,8 @@ export default function Home() {
                   </table>
                 </section>
               )}
+              {rejectedCount > 0 && <p className="helper short-note">{rejectedCount} rejected candidate{rejectedCount === 1 ? " is" : "s are"} hidden from the shortlist. See Pipeline.</p>}
+              </div>)}
             </>
           )}
         </section>
@@ -960,6 +1149,31 @@ export default function Home() {
           </aside>
         </div>
       )}
+      {panelItem && (
+        <CandidatePanel
+          item={panelItem}
+          blind={blind}
+          onClose={() => setPanelId(null)}
+          onMove={(stage) => moveCandidate(panelItem.id, stage)}
+          onChange={(patch, log) => updateEntry(panelItem.id, (entry) => (log ? logged({ ...entry, ...patch }, log) : { ...entry, ...patch }))}
+          onEmail={(kind) => setEmail({ kind, id: panelItem.id })}
+          onOpenCv={() => setCvId(panelItem.id)}
+        />
+      )}
+      {emailItem && email && (
+        <EmailComposer
+          kind={email.kind}
+          item={emailItem}
+          role={title.trim()}
+          onClose={() => setEmail(null)}
+          onSent={(stage) => {
+            updateEntry(emailItem.id, (entry) => logged(entry, `Drafted email: ${email.kind === "invite" ? "interview invitation" : email.kind === "offer" ? "offer" : "application outcome"}`));
+            if (stage) moveCandidate(emailItem.id, stage);
+            setEmail(null);
+          }}
+        />
+      )}
+      <div className="toast-slot" key={toast.n}><Toast text={toast.text} /></div>
       <footer>
         <p>Lens shows its working; people make the hiring decision.</p>
         <p>Designed and built by <a href="https://github.com/Mohit1473" target="_blank" rel="noreferrer">Mohit</a></p>

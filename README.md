@@ -47,6 +47,14 @@ showing each step as it goes.
   many points each score component added.
 - **Must-have checks**: required skills are detected from the job description;
   missing must-haves are flagged for review, never auto-rejected.
+- **Suggested rejection, confirmed by a person** (web app): set rules in step 4
+  (missing a must-have, score below a threshold, clearly short on experience).
+  Matching candidates appear in a **Review queue** with their reasons; nobody is
+  rejected until a recruiter clicks **Confirm**, and every decision is logged.
+- **Hiring pipeline** (web app): drag candidates through New, Shortlisted,
+  Interview, Offer, Hired and Rejected. Each candidate has a star rating, interview
+  notes, an activity history and email drafts (interview invite, offer, outcome).
+  Saved in the browser only.
 - **Candidate names, contacts and CVs**: demo candidates have a name, email and
   phone, and a **View CV** button opens their CV with a download option.
   All of these are fictional\* (emails use `example.com`, phones are Australian `5550` numbers that ACMA reserves for fiction).

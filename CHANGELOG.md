@@ -7,6 +7,15 @@ under **Unreleased** before sharing or deploying the application.
 
 ### Added
 
+- Web app: **Review queue** of suggested rejections with plain-language reasons, from
+  rules set in step 4. Lens never rejects on its own; a person confirms or keeps each one.
+- Web app: **hiring pipeline** board (New → Shortlisted → Interview → Offer → Hired /
+  Rejected) with drag and drop, arrow buttons, star ratings, notes, activity history and
+  editable email drafts. Stored in the browser.
+- Web app: motion design. The aperture logo opens on load and turns during Auto-run; the
+  shortlist comes into focus with score rings drawing in and numbers counting up; stage
+  moves, hires and confirmations animate. Reduced-motion settings are respected.
+
 - Fictional candidate names, emails (`example.com`) and Australian phone numbers from the ACMA fiction range (`+61 2 5550 xxxx`) for the demo
   candidates in both apps, each marked with an asterisk and a note that no real personal
   information is shown. Every candidate gets a different name. Display-only, never scored.
