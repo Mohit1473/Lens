@@ -69,6 +69,8 @@ interview invite, an offer or the outcome.
 
 The Streamlit dashboard runs the same scoring over the 4,700-resume demo dataset, with
 charts, filters by role, career level and employment type, and a recommended shortlist.
+The demo resumes are synthetic, adapted from the `hehhe89/resumes` dataset on Hugging Face
+with personal details removed.
 
 ![Streamlit dashboard: KPIs, score breakdown, distribution and skills matrix](docs/screenshots/streamlit-dashboard.png)
 
@@ -97,56 +99,6 @@ charts, filters by role, career level and employment type, and a recommended sho
 - **Dashboard results** (Streamlit): KPI cards, score-breakdown chart, score
   distribution, required-skills matrix, skill gaps and side-by-side comparison.
 - **Privacy-sanitised demo dataset** of about 4,700 resumes across 61 tech roles, with role, career level and employment filters.
-
-## Optional structured portfolio dataset
-
-To add the privacy-sanitized structured demo data (skills, projects,
-certifications, internships, and achievements), run:
-
-```bat
-.venv\Scripts\python scripts\import_structured_resumes.py
-```
-
-On macOS or Linux:
-
-```bash
-.venv/bin/python scripts/import_structured_resumes.py
-```
-
-The source is the `hehhe89/resumes` dataset on Hugging Face (`master_resumes.jsonl`).
-Check the dataset card for its licence before redistributing anything derived from it.
-
-The importer removes recognised contact, location, employer, date, and other
-personal-data fields before saving local data. It also redacts common emails,
-phone numbers, and web links from retained text.
-When the app is hosted without this ignored local file, it downloads and
-sanitizes the same approved dataset for the active session.
-
-Each candidate also gets a **career level** (Intern to Lead), an **estimated experience
-band** and **employment types**, read from the job tags in the source. These describe the
-role rather than the person, so they are kept; they are shown for review and can be
-filtered in the dashboard, but are never added to the score. Exact duplicates, very short
-resumes and resumes with none of the recognised skills are removed.
-
-Already have the file? Upgrade it without downloading again:
-
-```bat
-.venv\Scripts\python scripts\import_structured_resumes.py --from-existing
-```
-
-The source data is synthetic, so some tag combinations (for example a "senior"
-internship) are not realistic. Treat it as demo data for trying the app.
-
-## Run the tests
-
-From the project root:
-
-```bash
-python -m unittest -v
-```
-
-The tests need no network access. One optional test is skipped when the local
-`data/archive/` dataset is not present.
 
 ## How scoring works
 
